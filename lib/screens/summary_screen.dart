@@ -9,6 +9,8 @@ import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
 import '../widgets/pace_widgets.dart';
 import 'add_expense_sheet.dart';
+import 'personal_cpi_screen.dart';
+import 'receipt_split_sheet.dart';
 import 'subscriptions_screen.dart';
 import 'wrapped_sheet.dart';
 
@@ -52,11 +54,47 @@ class _SummaryScreenState extends State<SummaryScreen> {
           children: [
             Row(
               children: [
-                Text('Summary', style: t.headlineMedium),
-                const Spacer(),
+                Expanded(
+                  child: Text(
+                    'Summary',
+                    style: t.headlineMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
                 IconButton(
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  tooltip: 'Personal CPI',
+                  icon: Icon(Icons.show_chart_rounded, size: 20, color: c.muted),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => PersonalCpiScreen(controller: ctrl),
+                      ),
+                    );
+                  },
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  tooltip: 'Receipt line-item split',
+                  icon: Icon(Icons.receipt_long_outlined,
+                      size: 19, color: c.muted),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    showReceiptSplitSheet(context, controller: ctrl);
+                  },
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                   tooltip: 'Subscription radar',
-                  icon: Icon(Icons.radar_rounded, size: 21, color: c.muted),
+                  icon: Icon(Icons.radar_rounded, size: 20, color: c.muted),
                   onPressed: () {
                     HapticFeedback.selectionClick();
                     Navigator.of(context).push(
@@ -67,9 +105,12 @@ class _SummaryScreenState extends State<SummaryScreen> {
                   },
                 ),
                 IconButton(
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                   tooltip: 'Share recap card',
                   icon: Icon(Icons.auto_awesome_outlined,
-                      size: 21, color: c.sage),
+                      size: 20, color: c.sage),
                   onPressed: () {
                     HapticFeedback.selectionClick();
                     final stats = _mode == 1

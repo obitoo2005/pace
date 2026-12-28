@@ -290,4 +290,132 @@ class PaceInsights {
     }
     return null;
   }
+
+  // ---- v1.6: Personal CPI / Inflation Tracker ----
+
+  static List<PersonalCpiItem> buildPersonalCpi({
+    required List<TransactionItem> transactions,
+  }) {
+    final groups = <String, List<TransactionItem>>{};
+    for (final tx in transactions) {
+      if (tx.isIncome || tx.isReimbursable) continue;
+      final key = tx.title.trim().toLowerCase();
+      if (key.length < 2) continue;
+      groups.putIfAbsent(key, () => []).add(tx);
+    }
+
+    final items = <PersonalCpiItem>[];
+    for (final entry in groups.entries) {
+      final list = entry.value..sort((a, b) => a.date.compareTo(b.date));
+      if (list.length < 2) continue;
+      final first = list.first.amount;
+      final latest = list.last.amount;
+      if (first <= 0.01) continue;
+      final changePct = ((latest - first) / first) * 100.0;
+      items.add(
+        PersonalCpiItem(
+          title: list.last.title,
+          firstAmount: first,
+          latestAmount: latest,
+          changePct: changePct,
+          purchaseCount: list.length,
+          categoryId: list.last.categoryId,
+        ),
+      );
+    }
+
+    items.sort((a, b) => b.changePct.abs().compareTo(a.changePct.abs()));
+    return items;
+  }
+
+  static double averagePersonalInflationPct(List<PersonalCpiItem> items) {
+    if (items.isEmpty) return 0.0;
+    return items.fold(0.0, (s, i) => s + i.changePct) / items.length;
+  }
+
+  // ---- v1.6: Zero-Decision Auto-Budget (last 90 days) ----
+
+  static List<AutoBudgetRecommendation> computeAutoBudgets({
+    required List<BudgetCategory> categories,
+    required List<TransactionItem> transactions,
+    required DateTime now,
+    double targetSavingsPct = 15,
+  }) {
+    final cutoff = now.subtract(const Duration(days: 90));
+    final recent = transactions.where(
+      (t) => !t.isIncome && !t.isReimbursable && !t.date.isBefore(cutoff),
+    );
+
+    final byCat = <String, double>{};
+    for (final tx in recent) {
+      if (tx.categoryId == null) continue;
+      byCat[tx.categoryId!] = (byCat[tx.categoryId!] ?? 0) + tx.amount;
+    }
+
+    // Divide by actual active months covered (1..3) so new users still get sane numbers.
+    final distinctMonths = recent
+        .map((t) => '${t.date.year}-${t.date.month}')
+        .toSet()
+        .length
+        .clamp(1, 3);
+    final keepRatio = (1.0 - (targetSavingsPct / 100.0)).clamp(0.4, 1.0);
+
+    return categories.map((cat) {
+      final total90 = byCat[cat.id] ?? 0.0;
+      final avgMonthly = total90 / distinctMonths;
+      double suggested;
+      if (avgMonthly <= 0.01) {
+        suggested = cat.monthlyLimit;
+      } else {
+        // Round neatly to nearest 5 for crisp limits.
+        final raw = avgMonthly * keepRatio;
+        suggested = math.max(10.0, (raw / 5.0).round() * 5.0);
+      }
+      return AutoBudgetRecommendation(
+        category: cat,
+        currentLimit: cat.monthlyLimit,
+        recommendedLimit: suggested,
+        avgMonthlySpend: avgMonthly,
+      );
+    }).toList();
+  }
+
+  // ---- v1.6: Offline Geofence Matcher (Haversine distance in meters) ----
+
+  static SavedPlace? matchNearestPlace({
+    required List<SavedPlace> places,
+    required double lat,
+    required double lng,
+  }) {
+    SavedPlace? best;
+    double bestDist = double.infinity;
+    for (final p in places) {
+      final d = distanceMeters(lat, lng, p.lat, p.lng);
+      if (d <= p.radiusMeters && d < bestDist) {
+        bestDist = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  static double distanceMeters(
+    double lat1,
+    double lng1,
+    double lat2,
+    double lng2,
+  ) {
+    const earthRadius = 6371000.0;
+    final dLat = _degToRad(lat2 - lat1);
+    final dLng = _degToRad(lng2 - lng1);
+    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(_degToRad(lat1)) *
+            math.cos(_degToRad(lat2)) *
+            math.sin(dLng / 2) *
+            math.sin(dLng / 2);
+    final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+    return earthRadius * c;
+  }
+
+  static double _degToRad(double deg) => deg * (math.pi / 180.0);
 }

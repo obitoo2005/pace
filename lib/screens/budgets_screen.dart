@@ -5,6 +5,8 @@ import '../models/models.dart';
 import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
 import '../widgets/pace_widgets.dart';
+import 'auto_budget_sheet.dart';
+import 'challenges_screen.dart';
 import 'cooling_off_screen.dart';
 import 'goals_screen.dart';
 import 'recurring_screen.dart';
@@ -293,6 +295,50 @@ class BudgetsScreen extends StatelessWidget {
                         size: 18, color: c.ink),
                     label: Text(
                       'Wallets',
+                      style: t.titleSmall?.copyWith(color: c.ink),
+                    ),
+                    style: TextButton.styleFrom(
+                      backgroundColor: c.surfaceSubtle,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 12,
+                      ),
+                      shape: const StadiumBorder(),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      showAutoBudgetSheet(context, controller: controller);
+                    },
+                    icon: Icon(Icons.auto_fix_high_rounded,
+                        size: 18, color: c.sage),
+                    label: Text(
+                      'Auto-tune',
+                      style: t.titleSmall?.copyWith(color: c.sage),
+                    ),
+                    style: TextButton.styleFrom(
+                      backgroundColor: c.sageMist,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 12,
+                      ),
+                      shape: const StadiumBorder(),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              ChallengesScreen(controller: controller),
+                        ),
+                      );
+                    },
+                    icon: Icon(Icons.bolt_rounded, size: 18, color: c.ink),
+                    label: Text(
+                      'Challenges',
                       style: t.titleSmall?.copyWith(color: c.ink),
                     ),
                     style: TextButton.styleFrom(

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Organic smooth river pebble -->
+    <path
+        android:fillColor="#18211C"
+        android:pathData="M34,42 C36,28 58,27 71,36 C82,44 80,67 66,76 C52,85 33,77 31,61 C30,54 32,48 34,42 Z" />
+    <!-- Flowing sage diagonal ribbon -->
+    <path
+        android:pathData="M29,63 C42,58 55,46 76,41"
+        android:strokeColor="#7FB096"
+        android:strokeWidth="6.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:fillColor="#FAF9F7"
+        android:pathData="M62,45.5 A3.2,3.2 0 1,1 61.99,45.5 Z" />
+</vector>

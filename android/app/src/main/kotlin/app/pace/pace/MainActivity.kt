@@ -11,6 +11,8 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.location.Location
+import android.location.LocationManager
 import android.net.Uri
 import android.nfc.NdefMessage
 import android.nfc.NdefRecord
@@ -41,14 +43,23 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
         const val WIDGET_PREFS = "pace_widget_prefs"
         private const val REQ_POST_NOTIFICATIONS = 4021
         private const val REQ_VOICE_INPUT = 4022
+        private const val REQ_COARSE_LOCATION = 4023
         private const val SHAKE_THRESHOLD = 14.2f
         private const val SHAKE_COOLDOWN_MS = 1200L
+        private val ICON_ALIASES = listOf(
+            "app.pace.pace.LauncherDotRing",
+            "app.pace.pace.LauncherObsidianRing",
+            "app.pace.pace.LauncherPebble",
+            "app.pace.pace.LauncherPLoop",
+            "app.pace.pace.LauncherMoonSlice",
+        )
     }
 
     private var pendingAction: String? = null
     private var pendingPayload: String? = null
     private var methodChannel: MethodChannel? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingLocationResult: MethodChannel.Result? = null
     private var pendingVoiceResult: MethodChannel.Result? = null
 
     private var sensorManager: SensorManager? = null
@@ -382,6 +393,53 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
                         result.success(arr.toString())
                     }
 
+                    "setAppIcon" -> {
+                        val targetAlias = call.argument<String>("aliasClass") ?: ""
+                        if (!ICON_ALIASES.contains(targetAlias)) {
+                            result.success(false)
+                        } else {
+                            try {
+                                val pm = packageManager
+                                for (alias in ICON_ALIASES) {
+                                    val state = if (alias == targetAlias) {
+                                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                                    } else {
+                                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                                    }
+                                    pm.setComponentEnabledSetting(
+                                        ComponentName(this, alias),
+                                        state,
+                                        PackageManager.DONT_KILL_APP
+                                    )
+                                }
+                                result.success(true)
+                            } catch (_: Exception) {
+                                result.success(false)
+                            }
+                        }
+                    }
+
+                    "getLastKnownLocation" -> {
+                        val requestIfMissing = call.argument<Boolean>("request") ?: false
+                        val granted = ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (granted) {
+                            result.success(readLastKnownLocationMap())
+                        } else if (requestIfMissing) {
+                            pendingLocationResult?.success(null)
+                            pendingLocationResult = result
+                            ActivityCompat.requestPermissions(
+                                this,
+                                arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION),
+                                REQ_COARSE_LOCATION
+                            )
+                        } else {
+                            result.success(null)
+                        }
+                    }
+
                     "getInstalledApps" -> {
                         try {
                             val pm = packageManager
@@ -483,6 +541,11 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
             if (granted) PaceNotificationHelper.ensureChannels(this)
             pendingPermissionResult?.success(granted)
             pendingPermissionResult = null
+        } else if (requestCode == REQ_COARSE_LOCATION) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            pendingLocationResult?.success(if (granted) readLastKnownLocationMap() else null)
+            pendingLocationResult = null
         }
     }
 
@@ -618,6 +681,29 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
         return flat.split(':').any { it.equals(expected, ignoreCase = true) }
     }
 
+    private fun readLastKnownLocationMap(): Map<String, Double>? {
+        return try {
+            val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+            val providers = listOf(
+                LocationManager.NETWORK_PROVIDER,
+                LocationManager.PASSIVE_PROVIDER,
+                LocationManager.GPS_PROVIDER
+            )
+            var best: Location? = null
+            for (p in providers) {
+                try {
+                    val loc = lm.getLastKnownLocation(p) ?: continue
+                    if (best == null || loc.time > best.time) {
+                        best = loc
+                    }
+                } catch (_: SecurityException) {}
+            }
+            best?.let { mapOf("lat" to it.latitude, "lng" to it.longitude) }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun refreshAllWidgets() {
         val manager = AppWidgetManager.getInstance(this)
         val ids = manager.getAppWidgetIds(
@@ -629,6 +715,16 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
             }
             sendBroadcast(updateIntent)
+        }
+        val miniIds = manager.getAppWidgetIds(
+            ComponentName(this, PaceMiniWidgetProvider::class.java)
+        )
+        if (miniIds.isNotEmpty()) {
+            val miniIntent = Intent(this, PaceMiniWidgetProvider::class.java).apply {
+                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, miniIds)
+            }
+            sendBroadcast(miniIntent)
         }
     }
 }

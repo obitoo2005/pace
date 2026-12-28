@@ -600,6 +600,11 @@ class PaceSettings {
     this.shakeToBlurEnabled = true,
     this.hourlyRate,
     this.livePulseEnabled = false,
+    this.dialHapticsEnabled = true,
+    this.soundTicksEnabled = false,
+    this.activeIconId = 'dot_ring',
+    this.geofenceEnabled = false,
+    this.activeProfileId = 'personal',
   });
 
   final String currencyCode;
@@ -625,6 +630,11 @@ class PaceSettings {
   final bool shakeToBlurEnabled;
   final double? hourlyRate;
   final bool livePulseEnabled;
+  final bool dialHapticsEnabled;
+  final bool soundTicksEnabled;
+  final String activeIconId;
+  final bool geofenceEnabled;
+  final String activeProfileId;
 
   CurrencyOption get currency => CurrencyOption.byCode(currencyCode);
   CurrencyOption get travelCurrency => CurrencyOption.byCode(travelCurrencyCode);
@@ -656,6 +666,11 @@ class PaceSettings {
     double? hourlyRate,
     bool clearHourlyRate = false,
     bool? livePulseEnabled,
+    bool? dialHapticsEnabled,
+    bool? soundTicksEnabled,
+    String? activeIconId,
+    bool? geofenceEnabled,
+    String? activeProfileId,
   }) {
     return PaceSettings(
       currencyCode: currencyCode ?? this.currencyCode,
@@ -688,6 +703,11 @@ class PaceSettings {
       shakeToBlurEnabled: shakeToBlurEnabled ?? this.shakeToBlurEnabled,
       hourlyRate: clearHourlyRate ? null : (hourlyRate ?? this.hourlyRate),
       livePulseEnabled: livePulseEnabled ?? this.livePulseEnabled,
+      dialHapticsEnabled: dialHapticsEnabled ?? this.dialHapticsEnabled,
+      soundTicksEnabled: soundTicksEnabled ?? this.soundTicksEnabled,
+      activeIconId: activeIconId ?? this.activeIconId,
+      geofenceEnabled: geofenceEnabled ?? this.geofenceEnabled,
+      activeProfileId: activeProfileId ?? this.activeProfileId,
     );
   }
 }
@@ -1120,4 +1140,253 @@ class MoneyFlowData {
   final double sourceAmount;
   final List<MoneyFlowTarget> targets;
   final int savingsRatePct;
+}
+
+// ---- v1.6 Models ----
+
+class NoBuyChallenge {
+  const NoBuyChallenge({
+    required this.id,
+    required this.title,
+    required this.targetDays,
+    required this.dailySavingsEstimate,
+    required this.startedAt,
+    this.slips = 0,
+    this.completed = false,
+  });
+
+  final String id;
+  final String title;
+  final int targetDays;
+  final double dailySavingsEstimate;
+  final DateTime startedAt;
+  final int slips;
+  final bool completed;
+
+  int daysElapsed(DateTime now) {
+    final start = DateTime(startedAt.year, startedAt.month, startedAt.day);
+    final today = DateTime(now.year, now.month, now.day);
+    return (today.difference(start).inDays + 1).clamp(0, targetDays);
+  }
+
+  double savedSoFar(DateTime now) {
+    final cleanDays = (daysElapsed(now) - slips).clamp(0, targetDays);
+    return cleanDays * dailySavingsEstimate;
+  }
+
+  double progress(DateTime now) =>
+      targetDays > 0 ? (daysElapsed(now) / targetDays).clamp(0.0, 1.0) : 0.0;
+
+  NoBuyChallenge copyWith({
+    String? title,
+    int? targetDays,
+    double? dailySavingsEstimate,
+    DateTime? startedAt,
+    int? slips,
+    bool? completed,
+  }) =>
+      NoBuyChallenge(
+        id: id,
+        title: title ?? this.title,
+        targetDays: targetDays ?? this.targetDays,
+        dailySavingsEstimate: dailySavingsEstimate ?? this.dailySavingsEstimate,
+        startedAt: startedAt ?? this.startedAt,
+        slips: slips ?? this.slips,
+        completed: completed ?? this.completed,
+      );
+
+  Map<String, Object?> toMap() => {
+        'id': id,
+        'title': title,
+        'target_days': targetDays,
+        'daily_savings': dailySavingsEstimate,
+        'started_at': startedAt.millisecondsSinceEpoch,
+        'slips': slips,
+        'completed': completed ? 1 : 0,
+      };
+
+  factory NoBuyChallenge.fromMap(Map<String, Object?> map) => NoBuyChallenge(
+        id: map['id'] as String,
+        title: map['title'] as String,
+        targetDays: ((map['target_days'] as num?)?.toInt() ?? 7).clamp(1, 365),
+        dailySavingsEstimate: ((map['daily_savings'] as num?)?.toDouble() ?? 0),
+        startedAt: DateTime.fromMillisecondsSinceEpoch(
+          (map['started_at'] as num?)?.toInt() ??
+              DateTime.now().millisecondsSinceEpoch,
+        ),
+        slips: (map['slips'] as num?)?.toInt() ?? 0,
+        completed: ((map['completed'] as num?)?.toInt() ?? 0) == 1,
+      );
+}
+
+class SavedPlace {
+  const SavedPlace({
+    required this.id,
+    required this.name,
+    required this.lat,
+    required this.lng,
+    this.radiusMeters = 180,
+    required this.defaultAmount,
+    this.categoryId,
+  });
+
+  final String id;
+  final String name;
+  final double lat;
+  final double lng;
+  final double radiusMeters;
+  final double defaultAmount;
+  final String? categoryId;
+
+  Map<String, Object?> toMap() => {
+        'id': id,
+        'name': name,
+        'lat': lat,
+        'lng': lng,
+        'radius_m': radiusMeters,
+        'default_amount': defaultAmount,
+        'category_id': categoryId,
+      };
+
+  factory SavedPlace.fromMap(Map<String, Object?> map) => SavedPlace(
+        id: map['id'] as String,
+        name: map['name'] as String,
+        lat: (map['lat'] as num).toDouble(),
+        lng: (map['lng'] as num).toDouble(),
+        radiusMeters: (map['radius_m'] as num?)?.toDouble() ?? 180,
+        defaultAmount: (map['default_amount'] as num?)?.toDouble() ?? 0,
+        categoryId: map['category_id'] as String?,
+      );
+}
+
+class ReceiptLineItem {
+  const ReceiptLineItem({
+    required this.id,
+    required this.title,
+    required this.amount,
+    this.categoryId,
+    this.assignee = 'Me',
+  });
+
+  final String id;
+  final String title;
+  final double amount;
+  final String? categoryId;
+  final String assignee;
+
+  ReceiptLineItem copyWith({
+    String? title,
+    double? amount,
+    String? categoryId,
+    String? assignee,
+  }) =>
+      ReceiptLineItem(
+        id: id,
+        title: title ?? this.title,
+        amount: amount ?? this.amount,
+        categoryId: categoryId ?? this.categoryId,
+        assignee: assignee ?? this.assignee,
+      );
+}
+
+class PersonalCpiItem {
+  const PersonalCpiItem({
+    required this.title,
+    required this.firstAmount,
+    required this.latestAmount,
+    required this.changePct,
+    required this.purchaseCount,
+    this.categoryId,
+  });
+
+  final String title;
+  final double firstAmount;
+  final double latestAmount;
+  final double changePct;
+  final int purchaseCount;
+  final String? categoryId;
+}
+
+class AutoBudgetRecommendation {
+  const AutoBudgetRecommendation({
+    required this.category,
+    required this.currentLimit,
+    required this.recommendedLimit,
+    required this.avgMonthlySpend,
+  });
+
+  final BudgetCategory category;
+  final double currentLimit;
+  final double recommendedLimit;
+  final double avgMonthlySpend;
+}
+
+class LedgerProfile {
+  const LedgerProfile({
+    required this.id,
+    required this.name,
+  });
+
+  final String id;
+  final String name;
+
+  String get dbFileName =>
+      id == 'personal' ? 'pace_v1.db' : 'pace_profile_$id.db';
+
+  Map<String, Object?> toMap() => {'id': id, 'name': name};
+
+  factory LedgerProfile.fromMap(Map<String, Object?> map) => LedgerProfile(
+        id: map['id'] as String,
+        name: map['name'] as String,
+      );
+}
+
+class AppIconChoice {
+  const AppIconChoice({
+    required this.id,
+    required this.code,
+    required this.label,
+    required this.aliasClass,
+  });
+
+  final String id;
+  final String code;
+  final String label;
+  final String aliasClass;
+
+  static const List<AppIconChoice> all = [
+    AppIconChoice(
+      id: 'dot_ring',
+      code: '05',
+      label: 'Compass Dots',
+      aliasClass: 'app.pace.pace.LauncherDotRing',
+    ),
+    AppIconChoice(
+      id: 'obsidian_ring',
+      code: '01',
+      label: 'Obsidian Ring',
+      aliasClass: 'app.pace.pace.LauncherObsidianRing',
+    ),
+    AppIconChoice(
+      id: 'pebble',
+      code: '02',
+      label: 'Origami Pebble',
+      aliasClass: 'app.pace.pace.LauncherPebble',
+    ),
+    AppIconChoice(
+      id: 'p_loop',
+      code: '03',
+      label: 'Sculpted P',
+      aliasClass: 'app.pace.pace.LauncherPLoop',
+    ),
+    AppIconChoice(
+      id: 'moon_slice',
+      code: '04',
+      label: 'Moon Slice',
+      aliasClass: 'app.pace.pace.LauncherMoonSlice',
+    ),
+  ];
+
+  static AppIconChoice byId(String id) =>
+      all.firstWhere((c) => c.id == id, orElse: () => all.first);
 }

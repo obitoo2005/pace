@@ -783,4 +783,99 @@ void main() {
     expect(flow.targets, isNotEmpty);
     expect(flow.savingsRatePct, greaterThan(0));
   });
+
+  test('v1.6 features: Time-Machine, Challenges, CPI, Auto-Budget, Receipt Split, Geofence, Icons', () async {
+    final fixedNow = DateTime(2026, 12, 22, 12, 0);
+    final repo = MemoryPaceRepository(
+      initialCategories: defaultPaceCategories(),
+      initialTransactions: [
+        TransactionItem(
+          id: 'tx_milk_1',
+          title: 'Whole Milk',
+          amount: 4.00,
+          isIncome: false,
+          categoryId: 'cat_groceries',
+          date: DateTime(2026, 12, 2),
+          createdAt: DateTime(2026, 12, 2),
+        ),
+        TransactionItem(
+          id: 'tx_milk_2',
+          title: 'Whole Milk',
+          amount: 4.80,
+          isIncome: false,
+          categoryId: 'cat_groceries',
+          date: DateTime(2026, 12, 18),
+          createdAt: DateTime(2026, 12, 18),
+        ),
+      ],
+      initialPlaces: const [
+        SavedPlace(
+          id: 'p_cafe',
+          name: 'Blue Bottle',
+          lat: 37.7749,
+          lng: -122.4194,
+          radiusMeters: 200,
+          defaultAmount: 6.50,
+          categoryId: 'cat_dining',
+        ),
+      ],
+      initialSettings: const PaceSettings(hasCompletedOnboarding: true),
+    );
+    final ctrl = PaceController(
+      repository: repo,
+      clock: () => fixedNow,
+      initialAndroidSdkInt: 34,
+    );
+    await ctrl.init();
+
+    // Time-Machine snapshot replays day-by-day spend
+    final earlySnap = ctrl.snapshotAtDay(DateTime(2026, 12, 1), DateTime(2026, 12, 5));
+    expect(earlySnap.spent, closeTo(4.00, 0.01));
+    final lateSnap = ctrl.snapshotAtDay(DateTime(2026, 12, 1), DateTime(2026, 12, 20));
+    expect(lateSnap.spent, closeTo(8.80, 0.01));
+
+    // No-Buy Challenge Arena
+    await ctrl.saveChallenge(
+      NoBuyChallenge(
+        id: 'ch_1',
+        title: 'No takeout',
+        targetDays: 7,
+        dailySavingsEstimate: 15,
+        startedAt: DateTime(2026, 12, 20),
+      ),
+    );
+    expect(ctrl.activeChallenges.length, 1);
+    expect(ctrl.totalChallengesSaved, closeTo(45, 0.01));
+    await ctrl.logChallengeSlip('ch_1');
+    expect(ctrl.totalChallengesSaved, closeTo(30, 0.01));
+
+    // Personal CPI Inflation Tracker
+    final cpi = ctrl.personalCpi;
+    expect(cpi.length, 1);
+    expect(cpi.first.changePct, closeTo(20.0, 0.1));
+
+    // Zero-Decision Auto-Budget
+    final recs = ctrl.autoBudgetRecommendations(targetSavingsPct: 10);
+    expect(recs.length, ctrl.categories.length);
+
+    // Receipt Line-Item Parser skips Subtotal/Total
+    final lines = ReceiptLineItemParser.parseLines(
+      'Sourdough 6.40\nOlive Oil 14.00\nSubtotal 20.40\nTax 1.63\nTotal 22.03',
+      categories: ctrl.categories,
+      history: ctrl.transactions,
+    );
+    expect(lines.length, 2);
+    expect(lines.first.title, 'Sourdough');
+
+    // Offline Haversine Geofence matcher
+    final matched = PaceInsights.matchNearestPlace(
+      places: ctrl.places,
+      lat: 37.7750,
+      lng: -122.4195,
+    );
+    expect(matched?.name, 'Blue Bottle');
+
+    // All 5 app icon concepts registered
+    expect(AppIconChoice.all.length, 5);
+  });
 }

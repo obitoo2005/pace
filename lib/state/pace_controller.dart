@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/pace_database.dart';
 import '../models/models.dart';
 import '../services/pace_backup_service.dart';
+import '../services/pace_haptics.dart';
 import '../services/pace_insights.dart';
 import '../services/pace_parsers.dart';
 import '../services/pace_platform.dart';
@@ -63,6 +64,25 @@ class PaceController extends ChangeNotifier {
   List<SmartRule> _smartRules = [];
   List<SmartRule> get smartRules => List.unmodifiable(_smartRules);
 
+  List<NoBuyChallenge> _challenges = [];
+  List<NoBuyChallenge> get challenges => List.unmodifiable(_challenges);
+
+  List<SavedPlace> _places = [];
+  List<SavedPlace> get places => List.unmodifiable(_places);
+
+  List<LedgerProfile> _profiles = const [
+    LedgerProfile(id: 'personal', name: 'Personal'),
+  ];
+  List<LedgerProfile> get profiles => List.unmodifiable(_profiles);
+
+  SavedPlace? _nearbyPlace;
+  SavedPlace? get nearbyPlace => _nearbyPlace;
+
+  LedgerProfile get activeProfile => _profiles.firstWhere(
+        (p) => p.id == _settings.activeProfileId,
+        orElse: () => _profiles.first,
+      );
+
   List<CapturedPayment> _pendingCaptures = [];
   List<CapturedPayment> get pendingCaptures => List.unmodifiable(_pendingCaptures);
 
@@ -80,6 +100,22 @@ class PaceController extends ChangeNotifier {
 
   Future<void> init() async {
     final fetchPlatform = _androidSdkInt == 0;
+    if (fetchPlatform) {
+      _profiles = await SqflitePaceRepository.loadProfiles();
+    }
+    final initialSettings = await _repo.loadSettings();
+    final activeProf = _profiles.firstWhere(
+      (p) => p.id == initialSettings.activeProfileId,
+      orElse: () => _profiles.first,
+    );
+    await _repo.switchProfile(activeProf.dbFileName);
+    await _loadAllFromRepo(initialSettings, fetchPlatform: fetchPlatform);
+  }
+
+  Future<void> _loadAllFromRepo(
+    PaceSettings loadedSettings, {
+    required bool fetchPlatform,
+  }) async {
     final results = await Future.wait([
       _repo.loadCategories(),
       _repo.loadTransactions(),
@@ -88,7 +124,8 @@ class PaceController extends ChangeNotifier {
       _repo.loadWallets(),
       _repo.loadCoolingOffItems(),
       _repo.loadSmartRules(),
-      _repo.loadSettings(),
+      _repo.loadChallenges(),
+      _repo.loadPlaces(),
       if (fetchPlatform) PacePlatform.getSdkInt(),
       if (fetchPlatform) PacePlatform.getDynamicAccentColor(),
     ]);
@@ -99,10 +136,14 @@ class PaceController extends ChangeNotifier {
     _wallets = results[4] as List<WalletAccount>;
     _coolingOffItems = results[5] as List<CoolingOffItem>;
     _smartRules = results[6] as List<SmartRule>;
-    _settings = results[7] as PaceSettings;
-    if (fetchPlatform && results.length > 9) {
-      _androidSdkInt = (results[8] as int?) ?? 0;
-      final rawColor = results[9] as int?;
+    _challenges = results[7] as List<NoBuyChallenge>;
+    _places = results[8] as List<SavedPlace>;
+    _settings = loadedSettings;
+    PaceHaptics.hapticsEnabled = _settings.dialHapticsEnabled;
+    PaceHaptics.soundTicksEnabled = _settings.soundTicksEnabled;
+    if (fetchPlatform && results.length > 10) {
+      _androidSdkInt = (results[9] as int?) ?? 0;
+      final rawColor = results[10] as int?;
       _dynamicAccentColor = rawColor != null ? Color(rawColor) : null;
     }
 
@@ -129,6 +170,9 @@ class PaceController extends ChangeNotifier {
     }
     if (fetchPlatform) {
       await syncPlatformQueues();
+      if (_settings.geofenceEnabled && _places.isNotEmpty) {
+        unawaited(refreshNearbyPlace());
+      }
     }
   }
 
@@ -271,6 +315,8 @@ class PaceController extends ChangeNotifier {
       return order != 0 ? order : a.name.compareTo(b.name);
     });
     _coolingOffItems.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    _challenges.sort((a, b) => b.startedAt.compareTo(a.startedAt));
+    _places.sort((a, b) => a.name.compareTo(b.name));
   }
 
   // ---- Period & Payday Cycle Math ----
@@ -1395,6 +1441,8 @@ class PaceController extends ChangeNotifier {
     final livePulseChanged =
         next.livePulseEnabled != _settings.livePulseEnabled;
     _settings = next;
+    PaceHaptics.hapticsEnabled = next.dialHapticsEnabled;
+    PaceHaptics.soundTicksEnabled = next.soundTicksEnabled;
     if (startChanged) {
       _selectedMonth = periodAnchorFor(now);
     }
@@ -1403,6 +1451,12 @@ class PaceController extends ChangeNotifier {
     _syncWidget();
     if (livePulseChanged && !next.livePulseEnabled) {
       PacePlatform.cancelLivePulse();
+    }
+    if (next.geofenceEnabled && _places.isNotEmpty) {
+      unawaited(refreshNearbyPlace());
+    } else if (!next.geofenceEnabled && _nearbyPlace != null) {
+      _nearbyPlace = null;
+      notifyListeners();
     }
     if (reminderChanged) {
       if (next.dailyReminderEnabled) {
@@ -1509,6 +1563,216 @@ class PaceController extends ChangeNotifier {
     await _repo.replaceAllCategories(_categories);
     await _repo.saveSettings(_settings);
     _syncWidget();
+  }
+
+  // ---- v1.6: Time-Machine Snapshot (Replay Month Day by Day) ----
+
+  ({
+    double spent,
+    double remaining,
+    double progress,
+    Map<String, double> categorySpent,
+    List<TransactionItem> recent,
+  }) snapshotAtDay(DateTime month, DateTime cutoffDay) {
+    final endOfDay =
+        DateTime(cutoffDay.year, cutoffDay.month, cutoffDay.day, 23, 59, 59, 999);
+    final upTo = transactionsForMonth(month)
+        .where((t) => !t.date.isAfter(endOfDay))
+        .toList();
+    final spent = upTo
+        .where((t) => !t.isIncome && !t.isReimbursable)
+        .fold(0.0, (s, t) => s + t.amount);
+    final budget = baseMonthBudget + rolloverForMonth(month);
+    final remaining = budget - spent;
+    final progress = budget > 0 ? (spent / budget).clamp(0.0, 1.5) : 0.0;
+    final catMap = <String, double>{};
+    for (final t in upTo) {
+      if (t.isIncome || t.isReimbursable || t.categoryId == null) continue;
+      catMap[t.categoryId!] = (catMap[t.categoryId!] ?? 0) + t.amount;
+    }
+    return (
+      spent: spent,
+      remaining: remaining,
+      progress: progress,
+      categorySpent: catMap,
+      recent: upTo.take(3).toList(),
+    );
+  }
+
+  // ---- v1.6: No-Buy Challenges Arena ----
+
+  List<NoBuyChallenge> get activeChallenges =>
+      _challenges.where((c) => !c.completed).toList();
+
+  double get totalChallengesSaved =>
+      _challenges.fold(0.0, (s, c) => s + c.savedSoFar(now));
+
+  Future<void> saveChallenge(NoBuyChallenge challenge) async {
+    final idx = _challenges.indexWhere((c) => c.id == challenge.id);
+    if (idx >= 0) {
+      _challenges[idx] = challenge;
+    } else {
+      _challenges.insert(0, challenge);
+    }
+    _sortData();
+    notifyListeners();
+    await _repo.upsertChallenge(challenge);
+  }
+
+  Future<void> logChallengeSlip(String id) async {
+    final idx = _challenges.indexWhere((c) => c.id == id);
+    if (idx < 0) return;
+    final cur = _challenges[idx];
+    await saveChallenge(cur.copyWith(slips: cur.slips + 1));
+  }
+
+  Future<void> completeChallenge(String id) async {
+    final idx = _challenges.indexWhere((c) => c.id == id);
+    if (idx < 0) return;
+    final cur = _challenges[idx];
+    PaceHaptics.milestoneHit();
+    await saveChallenge(cur.copyWith(completed: true));
+  }
+
+  Future<void> deleteChallenge(String id) async {
+    _challenges.removeWhere((c) => c.id == id);
+    notifyListeners();
+    await _repo.deleteChallenge(id);
+  }
+
+  // ---- v1.6: Personal CPI / Inflation Tracker ----
+
+  List<PersonalCpiItem> get personalCpi =>
+      PaceInsights.buildPersonalCpi(transactions: _transactions);
+
+  double get averagePersonalInflationPct =>
+      PaceInsights.averagePersonalInflationPct(personalCpi);
+
+  // ---- v1.6: Zero-Decision Auto-Budget ----
+
+  List<AutoBudgetRecommendation> autoBudgetRecommendations({
+    double targetSavingsPct = 15,
+  }) =>
+      PaceInsights.computeAutoBudgets(
+        categories: _categories,
+        transactions: _transactions,
+        now: now,
+        targetSavingsPct: targetSavingsPct,
+      );
+
+  Future<void> applyAutoBudgets(List<AutoBudgetRecommendation> recs) async {
+    for (final rec in recs) {
+      final idx = _categories.indexWhere((c) => c.id == rec.category.id);
+      if (idx >= 0) {
+        final updated = _categories[idx].copyWith(
+          monthlyLimit: rec.recommendedLimit,
+        );
+        _categories[idx] = updated;
+        await _repo.upsertCategory(updated);
+      }
+    }
+    _settings = _settings.copyWith(clearBudgetOverride: true);
+    await _repo.saveSettings(_settings);
+    notifyListeners();
+    _syncWidget();
+  }
+
+  // ---- v1.6: Offline Geofenced Smart Context ----
+
+  Future<void> savePlace(SavedPlace place) async {
+    final idx = _places.indexWhere((p) => p.id == place.id);
+    if (idx >= 0) {
+      _places[idx] = place;
+    } else {
+      _places.add(place);
+    }
+    _sortData();
+    notifyListeners();
+    await _repo.upsertPlace(place);
+    if (_settings.geofenceEnabled) {
+      unawaited(refreshNearbyPlace());
+    }
+  }
+
+  Future<void> deletePlace(String id) async {
+    _places.removeWhere((p) => p.id == id);
+    if (_nearbyPlace?.id == id) _nearbyPlace = null;
+    notifyListeners();
+    await _repo.deletePlace(id);
+  }
+
+  Future<SavedPlace?> refreshNearbyPlace({bool requestPermission = false}) async {
+    if (_places.isEmpty) {
+      _nearbyPlace = null;
+      notifyListeners();
+      return null;
+    }
+    final loc = await PacePlatform.getLastKnownLocation(
+      requestIfMissing: requestPermission,
+    );
+    if (loc == null) return null;
+    final match = PaceInsights.matchNearestPlace(
+      places: _places,
+      lat: loc.lat,
+      lng: loc.lng,
+    );
+    _nearbyPlace = match;
+    notifyListeners();
+    return match;
+  }
+
+  // ---- v1.6: Multi-Profile Household Mode ----
+
+  Future<void> switchToProfile(String profileId) async {
+    final target = _profiles.firstWhere(
+      (p) => p.id == profileId,
+      orElse: () => _profiles.first,
+    );
+    if (target.id == _settings.activeProfileId) return;
+    final nextSettings = _settings.copyWith(activeProfileId: target.id);
+    await _repo.saveSettings(nextSettings);
+    await _repo.switchProfile(target.dbFileName);
+    _nearbyPlace = null;
+    _pendingCaptures = [];
+    await _loadAllFromRepo(nextSettings, fetchPlatform: false);
+    if (_categories.isEmpty) {
+      _categories = defaultPaceCategories();
+      await _repo.replaceAllCategories(_categories);
+      notifyListeners();
+    }
+  }
+
+  Future<LedgerProfile> createProfile(String name) async {
+    final clean = name.trim().isNotEmpty ? name.trim() : 'Shared House';
+    final slug = clean
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    final id = '${slug.isEmpty ? 'ledger' : slug}_${now.millisecondsSinceEpoch % 10000}';
+    final profile = LedgerProfile(id: id, name: clean);
+    _profiles = [..._profiles, profile];
+    await SqflitePaceRepository.saveProfiles(_profiles);
+    notifyListeners();
+    return profile;
+  }
+
+  Future<void> deleteProfile(String profileId) async {
+    if (profileId == 'personal') return;
+    _profiles = _profiles.where((p) => p.id != profileId).toList();
+    await SqflitePaceRepository.saveProfiles(_profiles);
+    if (_settings.activeProfileId == profileId) {
+      await switchToProfile('personal');
+    } else {
+      notifyListeners();
+    }
+  }
+
+  // ---- v1.6: Custom App Icon Switcher ----
+
+  Future<bool> setAppIcon(AppIconChoice choice) async {
+    final ok = await PacePlatform.setAppIcon(choice.aliasClass);
+    await updateSettings(_settings.copyWith(activeIconId: choice.id));
+    return ok;
   }
 
   // ---- Alerts & Silent Local Auto-Backup ----

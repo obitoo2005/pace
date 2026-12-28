@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Subtle track circle -->
+    <path
+        android:pathData="M54,31 A23,23 0 1,1 53.99,31"
+        android:strokeColor="#2A312D"
+        android:strokeWidth="6"
+        android:fillColor="#00000000" />
+    <!-- Serene 68% sage arc -->
+    <path
+        android:pathData="M54,31 A23,23 0 1,1 33.4,64.2"
+        android:strokeColor="#7FB096"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- Crisp ivory center dot -->
+    <path
+        android:fillColor="#F2F0EB"
+        android:pathData="M54,49.5 A4.5,4.5 0 1,1 53.99,49.5 Z" />
+</vector>

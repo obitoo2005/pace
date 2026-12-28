@@ -271,6 +271,40 @@ class PacePlatform {
     return remote;
   }
 
+  // ---- Custom App Icon Switcher (Android activity-alias) ----
+
+  static Future<bool> setAppIcon(String activeAliasClass) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('setAppIcon', {
+        'aliasClass': activeAliasClass,
+      });
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ---- Offline Coarse Location Lookup for Geofenced Presets ----
+
+  static Future<({double lat, double lng})?> getLastKnownLocation({
+    bool requestIfMissing = false,
+  }) async {
+    try {
+      final raw = await _channel
+          .invokeMethod<Map>('getLastKnownLocation', {
+            'request': requestIfMissing,
+          })
+          .timeout(const Duration(seconds: 6));
+      if (raw == null) return null;
+      final lat = (raw['lat'] as num?)?.toDouble();
+      final lng = (raw['lng'] as num?)?.toDouble();
+      if (lat == null || lng == null) return null;
+      return (lat: lat, lng: lng);
+    } catch (_) {
+      return null;
+    }
+  }
+
   // ---- Offline ML Kit OCR ----
 
   static Future<String> extractReceiptText(String imagePath) async {

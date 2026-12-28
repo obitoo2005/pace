@@ -449,3 +449,57 @@ class ReceiptParser {
 extension on String {
   String takeFirst(int n) => length <= n ? this : substring(0, n);
 }
+
+/// Extracts individual priced line items from OCR / pasted receipt text,
+/// skipping summary lines like Subtotal, Tax, Tip, Total, Balance, Change.
+class ReceiptLineItemParser {
+  ReceiptLineItemParser._();
+
+  static final _ignoreLine = RegExp(
+    r'^(sub\s*total|subtotal|total|grand\s*total|tax|vat|gst|hst|change|cash|card|visa|mastercard|debit|credit|balance|amount\s*due|tip|gratuity|discount)\b',
+    caseSensitive: false,
+  );
+
+  static final _linePriceRegex = RegExp(
+    r'^(.*?)\s+[\$€£₹]?\s*(\d{1,5}(?:[.,]\d{2}))\s*[A-Za-z]?$',
+  );
+
+  static List<ReceiptLineItem> parseLines(
+    String rawText, {
+    required List<BudgetCategory> categories,
+    required List<TransactionItem> history,
+  }) {
+    final items = <ReceiptLineItem>[];
+    final lines = rawText.split(RegExp(r'[\r\n]+'));
+    int idx = 0;
+
+    for (final raw in lines) {
+      final line = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
+      if (line.length < 4) continue;
+      if (_ignoreLine.hasMatch(line)) continue;
+
+      final match = _linePriceRegex.firstMatch(line);
+      if (match == null) continue;
+      final label = (match.group(1) ?? '').replaceAll(RegExp(r'^[\d\s*xX\-]+'), '').trim();
+      final priceRaw = (match.group(2) ?? '').replaceAll(',', '.');
+      final price = double.tryParse(priceRaw) ?? 0;
+      if (label.length < 2 || price <= 0.01 || price > 25000) continue;
+      if (_ignoreLine.hasMatch(label)) continue;
+
+      final catId = NaturalExpenseParser.guessCategoryId(
+        label,
+        categories: categories,
+        history: history,
+      );
+      items.add(
+        ReceiptLineItem(
+          id: 'line_${idx++}',
+          title: label,
+          amount: price,
+          categoryId: catId,
+        ),
+      );
+    }
+    return items;
+  }
+}

@@ -15,16 +15,23 @@ import '../services/pace_platform.dart';
 import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
 import '../widgets/pace_widgets.dart';
+import 'app_icon_screen.dart';
+import 'auto_budget_sheet.dart';
 import 'auto_capture_screen.dart';
+import 'challenges_screen.dart';
 import 'cooling_off_screen.dart';
 import 'goals_screen.dart';
 import 'lan_sync_screen.dart';
 import 'nfc_logger_screen.dart';
+import 'personal_cpi_screen.dart';
+import 'places_screen.dart';
+import 'receipt_split_sheet.dart';
 import 'recurring_screen.dart';
 import 'smart_rules_screen.dart';
 import 'splits_screen.dart';
 import 'subscriptions_screen.dart';
 import 'wallets_screen.dart';
+import 'wear_companion_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.controller});
@@ -204,6 +211,72 @@ class SettingsScreen extends StatelessWidget {
                     ),
                     Divider(height: 1, indent: 56, color: c.divider),
                     _SettingsRow(
+                      icon: Icons.bolt_rounded,
+                      title: 'No-Buy challenges',
+                      trailing: controller.activeChallenges.isEmpty
+                          ? 'None'
+                          : '${controller.activeChallenges.length} active',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              ChallengesScreen(controller: controller),
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.show_chart_rounded,
+                      title: 'Personal CPI',
+                      trailing: controller.personalCpi.isEmpty
+                          ? '—'
+                          : '${controller.averagePersonalInflationPct >= 0 ? '+' : ''}${controller.averagePersonalInflationPct.toStringAsFixed(0)}%',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              PersonalCpiScreen(controller: controller),
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.auto_fix_high_outlined,
+                      title: 'Zero-Decision Auto-Budget',
+                      trailing: '90d tune',
+                      onTap: () => showAutoBudgetSheet(
+                        context,
+                        controller: controller,
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.receipt_long_outlined,
+                      title: 'Receipt line-item splitter',
+                      trailing: 'Split',
+                      onTap: () => showReceiptSplitSheet(
+                        context,
+                        controller: controller,
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.location_on_outlined,
+                      title: 'Smart places (offline)',
+                      trailing: s.geofenceEnabled ? 'On' : 'Off',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => PlacesScreen(controller: controller),
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.person_outline_rounded,
+                      title: 'Household ledger',
+                      trailing: controller.activeProfile.name,
+                      onTap: () => _openProfileSheet(context),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
                       icon: Icons.flight_takeoff_rounded,
                       title: 'Travel mode',
                       trailing: s.travelModeEnabled
@@ -268,6 +341,37 @@ class SettingsScreen extends StatelessWidget {
                             ),
                           ),
                         ],
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.apps_rounded,
+                      title: 'App icon',
+                      trailing: AppIconChoice.byId(s.activeIconId).label,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => AppIconScreen(controller: controller),
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsToggleRow(
+                      icon: Icons.vibration_rounded,
+                      title: 'Dial haptics',
+                      subtitle: 'Crisp hardware detents on scrubbers',
+                      value: s.dialHapticsEnabled,
+                      onChanged: (v) => controller.updateSettings(
+                        s.copyWith(dialHapticsEnabled: v),
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsToggleRow(
+                      icon: Icons.volume_up_outlined,
+                      title: 'Mechanical sound ticks',
+                      subtitle: 'Subtle clicks when dialing or saving',
+                      value: s.soundTicksEnabled,
+                      onChanged: (v) => controller.updateSettings(
+                        s.copyWith(soundTicksEnabled: v),
                       ),
                     ),
                     Divider(height: 1, indent: 56, color: c.divider),
@@ -354,6 +458,18 @@ class SettingsScreen extends StatelessWidget {
                 padding: EdgeInsets.zero,
                 child: Column(
                   children: [
+                    _SettingsRow(
+                      icon: Icons.watch_outlined,
+                      title: 'Watch & mini dot widget',
+                      trailing: 'Preview',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              WearCompanionScreen(controller: controller),
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
                     _SettingsRow(
                       icon: Icons.nfc_rounded,
                       title: 'NFC tag logger',
@@ -486,7 +602,7 @@ class SettingsScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     Text(
-                      'Pace · v1.5.0',
+                      'Pace · v1.6.0',
                       style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 4),
@@ -507,6 +623,104 @@ class SettingsScreen extends StatelessWidget {
   String _formatTime(int hour, int minute) {
     final dt = DateTime(2026, 1, 1, hour, minute);
     return DateFormat('h:mm a').format(dt);
+  }
+
+  void _openProfileSheet(BuildContext context) {
+    final c = context.pace;
+    final t = Theme.of(context).textTheme;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 14, 24, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Household ledgers', style: t.headlineSmall),
+              const SizedBox(height: 4),
+              Text(
+                'Each ledger is stored in its own isolated offline database.',
+                style: t.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              ...controller.profiles.map((p) {
+                final active = p.id == controller.activeProfile.id;
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    p.id == 'personal'
+                        ? Icons.person_outline_rounded
+                        : Icons.home_outlined,
+                    color: active ? c.sage : c.muted,
+                  ),
+                  title: Text(p.name, style: t.titleSmall),
+                  trailing: active
+                      ? Icon(Icons.check_circle_rounded, color: c.sage)
+                      : null,
+                  onTap: () async {
+                    await controller.switchToProfile(p.id);
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  },
+                );
+              }),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('New ledger'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: c.ink,
+                    foregroundColor: c.background,
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: () async {
+                    Navigator.pop(ctx);
+                    final nameCtrl = TextEditingController();
+                    final created = await showDialog<String>(
+                      context: context,
+                      builder: (dCtx) => AlertDialog(
+                        backgroundColor: c.surface,
+                        title: Text('New ledger', style: t.titleMedium),
+                        content: TextField(
+                          controller: nameCtrl,
+                          autofocus: true,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: const InputDecoration(
+                            hintText: 'e.g. Shared House',
+                          ),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(dCtx),
+                            child: Text('Cancel',
+                                style: TextStyle(color: c.muted)),
+                          ),
+                          FilledButton(
+                            onPressed: () =>
+                                Navigator.pop(dCtx, nameCtrl.text.trim()),
+                            child: const Text('Create'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (created != null && created.isNotEmpty) {
+                      final prof = await controller.createProfile(created);
+                      await controller.switchToProfile(prof.id);
+                    }
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   String _formatBackupTimestamp(String iso) {

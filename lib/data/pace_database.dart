@@ -46,12 +46,25 @@ abstract class PaceRepository {
   Future<void> deleteSmartRule(String id);
   Future<void> replaceAllSmartRules(List<SmartRule> rules);
 
+  Future<List<NoBuyChallenge>> loadChallenges();
+  Future<void> upsertChallenge(NoBuyChallenge challenge);
+  Future<void> deleteChallenge(String id);
+  Future<void> replaceAllChallenges(List<NoBuyChallenge> challenges);
+
+  Future<List<SavedPlace>> loadPlaces();
+  Future<void> upsertPlace(SavedPlace place);
+  Future<void> deletePlace(String id);
+  Future<void> replaceAllPlaces(List<SavedPlace> places);
+
+  Future<void> switchProfile(String dbFileName);
+
   Future<void> saveSettings(PaceSettings settings);
   Future<void> clearAllData();
 }
 
 class SqflitePaceRepository implements PaceRepository {
   Database? _db;
+  String _dbFileName = 'pace_v1.db';
 
   static const _kCurrency = 'pace_currency_code';
   static const _kTheme = 'pace_theme_mode';
@@ -76,6 +89,74 @@ class SqflitePaceRepository implements PaceRepository {
   static const _kShakeToBlur = 'pace_shake_to_blur_enabled';
   static const _kHourlyRate = 'pace_hourly_rate';
   static const _kLivePulse = 'pace_live_pulse_enabled';
+  static const _kDialHaptics = 'pace_dial_haptics_enabled';
+  static const _kSoundTicks = 'pace_sound_ticks_enabled';
+  static const _kActiveIcon = 'pace_active_icon_id';
+  static const _kGeofence = 'pace_geofence_enabled';
+  static const _kActiveProfile = 'pace_active_profile_id';
+  static const _kProfilesJson = 'pace_profiles_json';
+
+  static Future<List<LedgerProfile>> loadProfiles() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_kProfilesJson);
+    if (raw == null || raw.isEmpty) {
+      return const [LedgerProfile(id: 'personal', name: 'Personal')];
+    }
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      final parsed = list
+          .whereType<Map>()
+          .map((m) => LedgerProfile.fromMap(m.cast<String, Object?>()))
+          .toList();
+      if (parsed.isEmpty) {
+        return const [LedgerProfile(id: 'personal', name: 'Personal')];
+      }
+      return parsed;
+    } catch (_) {
+      return const [LedgerProfile(id: 'personal', name: 'Personal')];
+    }
+  }
+
+  static Future<void> saveProfiles(List<LedgerProfile> profiles) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _kProfilesJson,
+      jsonEncode(profiles.map((p) => p.toMap()).toList()),
+    );
+  }
+
+  Future<void> _createV7Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS no_buy_challenges (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        target_days INTEGER NOT NULL,
+        daily_savings REAL NOT NULL DEFAULT 0,
+        started_at INTEGER NOT NULL,
+        slips INTEGER NOT NULL DEFAULT 0,
+        completed INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS saved_places (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        lat REAL NOT NULL,
+        lng REAL NOT NULL,
+        radius_m REAL NOT NULL DEFAULT 180,
+        default_amount REAL NOT NULL DEFAULT 0,
+        category_id TEXT
+      )
+    ''');
+  }
+
+  @override
+  Future<void> switchProfile(String dbFileName) async {
+    if (_dbFileName == dbFileName && _db != null) return;
+    await _db?.close();
+    _db = null;
+    _dbFileName = dbFileName;
+  }
 
   Future<void> _createV6Tables(Database db) async {
     await db.execute('''
@@ -146,10 +227,10 @@ class SqflitePaceRepository implements PaceRepository {
   Future<Database> _getDb() async {
     if (_db != null) return _db!;
     final dir = await getDatabasesPath();
-    final dbPath = p.join(dir, 'pace_v1.db');
+    final dbPath = p.join(dir, _dbFileName);
     _db = await openDatabase(
       dbPath,
-      version: 6,
+      version: 7,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE categories (
@@ -186,6 +267,7 @@ class SqflitePaceRepository implements PaceRepository {
         await _createRecurringTable(db);
         await _createGoalsTable(db);
         await _createV6Tables(db);
+        await _createV7Tables(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -232,6 +314,9 @@ class SqflitePaceRepository implements PaceRepository {
                 'ALTER TABLE transactions ADD COLUMN wallet_id TEXT');
           }
           await _createV6Tables(db);
+        }
+        if (oldVersion < 7) {
+          await _createV7Tables(db);
         }
       },
     );
@@ -306,6 +391,11 @@ class SqflitePaceRepository implements PaceRepository {
         ? prefs.getDouble(_kHourlyRate)
         : null;
     final livePulse = prefs.getBool(_kLivePulse) ?? false;
+    final dialHaptics = prefs.getBool(_kDialHaptics) ?? true;
+    final soundTicks = prefs.getBool(_kSoundTicks) ?? false;
+    final activeIcon = prefs.getString(_kActiveIcon) ?? 'dot_ring';
+    final geofence = prefs.getBool(_kGeofence) ?? false;
+    final activeProfile = prefs.getString(_kActiveProfile) ?? 'personal';
 
     final mode = themeIndex >= 0 && themeIndex < ThemeMode.values.length
         ? ThemeMode.values[themeIndex]
@@ -335,6 +425,11 @@ class SqflitePaceRepository implements PaceRepository {
       shakeToBlurEnabled: shakeToBlur,
       hourlyRate: hourlyRate,
       livePulseEnabled: livePulse,
+      dialHapticsEnabled: dialHaptics,
+      soundTicksEnabled: soundTicks,
+      activeIconId: activeIcon,
+      geofenceEnabled: geofence,
+      activeProfileId: activeProfile,
     );
   }
 
@@ -560,6 +655,74 @@ class SqflitePaceRepository implements PaceRepository {
   }
 
   @override
+  Future<List<NoBuyChallenge>> loadChallenges() async {
+    final db = await _getDb();
+    final rows = await db.query('no_buy_challenges', orderBy: 'started_at DESC');
+    return rows.map(NoBuyChallenge.fromMap).toList();
+  }
+
+  @override
+  Future<void> upsertChallenge(NoBuyChallenge challenge) async {
+    final db = await _getDb();
+    await db.insert(
+      'no_buy_challenges',
+      challenge.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  @override
+  Future<void> deleteChallenge(String id) async {
+    final db = await _getDb();
+    await db.delete('no_buy_challenges', where: 'id = ?', whereArgs: [id]);
+  }
+
+  @override
+  Future<void> replaceAllChallenges(List<NoBuyChallenge> challenges) async {
+    final db = await _getDb();
+    await db.transaction((txn) async {
+      await txn.delete('no_buy_challenges');
+      for (final c in challenges) {
+        await txn.insert('no_buy_challenges', c.toMap());
+      }
+    });
+  }
+
+  @override
+  Future<List<SavedPlace>> loadPlaces() async {
+    final db = await _getDb();
+    final rows = await db.query('saved_places', orderBy: 'name ASC');
+    return rows.map(SavedPlace.fromMap).toList();
+  }
+
+  @override
+  Future<void> upsertPlace(SavedPlace place) async {
+    final db = await _getDb();
+    await db.insert(
+      'saved_places',
+      place.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  @override
+  Future<void> deletePlace(String id) async {
+    final db = await _getDb();
+    await db.delete('saved_places', where: 'id = ?', whereArgs: [id]);
+  }
+
+  @override
+  Future<void> replaceAllPlaces(List<SavedPlace> places) async {
+    final db = await _getDb();
+    await db.transaction((txn) async {
+      await txn.delete('saved_places');
+      for (final p in places) {
+        await txn.insert('saved_places', p.toMap());
+      }
+    });
+  }
+
+  @override
   Future<void> saveSettings(PaceSettings settings) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kCurrency, settings.currencyCode);
@@ -601,6 +764,11 @@ class SqflitePaceRepository implements PaceRepository {
       await prefs.remove(_kHourlyRate);
     }
     await prefs.setBool(_kLivePulse, settings.livePulseEnabled);
+    await prefs.setBool(_kDialHaptics, settings.dialHapticsEnabled);
+    await prefs.setBool(_kSoundTicks, settings.soundTicksEnabled);
+    await prefs.setString(_kActiveIcon, settings.activeIconId);
+    await prefs.setBool(_kGeofence, settings.geofenceEnabled);
+    await prefs.setString(_kActiveProfile, settings.activeProfileId);
   }
 
   @override
@@ -613,6 +781,8 @@ class SqflitePaceRepository implements PaceRepository {
       await txn.delete('wallets');
       await txn.delete('cooling_off');
       await txn.delete('smart_rules');
+      await txn.delete('no_buy_challenges');
+      await txn.delete('saved_places');
       await txn.delete('categories');
     });
   }
@@ -627,6 +797,8 @@ class MemoryPaceRepository implements PaceRepository {
     List<WalletAccount>? initialWallets,
     List<CoolingOffItem>? initialCoolingOff,
     List<SmartRule>? initialSmartRules,
+    List<NoBuyChallenge>? initialChallenges,
+    List<SavedPlace>? initialPlaces,
     PaceSettings? initialSettings,
   })  : _categories = List.of(initialCategories ?? []),
         _transactions = List.of(initialTransactions ?? []),
@@ -635,6 +807,8 @@ class MemoryPaceRepository implements PaceRepository {
         _wallets = List.of(initialWallets ?? []),
         _coolingOff = List.of(initialCoolingOff ?? []),
         _smartRules = List.of(initialSmartRules ?? []),
+        _challenges = List.of(initialChallenges ?? []),
+        _places = List.of(initialPlaces ?? []),
         _settings = initialSettings ?? const PaceSettings();
 
   List<BudgetCategory> _categories;
@@ -644,6 +818,8 @@ class MemoryPaceRepository implements PaceRepository {
   List<WalletAccount> _wallets;
   List<CoolingOffItem> _coolingOff;
   List<SmartRule> _smartRules;
+  List<NoBuyChallenge> _challenges;
+  List<SavedPlace> _places;
   PaceSettings _settings;
 
   @override
@@ -822,6 +998,55 @@ class MemoryPaceRepository implements PaceRepository {
   }
 
   @override
+  Future<List<NoBuyChallenge>> loadChallenges() async => List.of(_challenges);
+
+  @override
+  Future<void> upsertChallenge(NoBuyChallenge challenge) async {
+    final i = _challenges.indexWhere((c) => c.id == challenge.id);
+    if (i >= 0) {
+      _challenges[i] = challenge;
+    } else {
+      _challenges.insert(0, challenge);
+    }
+  }
+
+  @override
+  Future<void> deleteChallenge(String id) async {
+    _challenges.removeWhere((c) => c.id == id);
+  }
+
+  @override
+  Future<void> replaceAllChallenges(List<NoBuyChallenge> challenges) async {
+    _challenges = List.of(challenges);
+  }
+
+  @override
+  Future<List<SavedPlace>> loadPlaces() async => List.of(_places);
+
+  @override
+  Future<void> upsertPlace(SavedPlace place) async {
+    final i = _places.indexWhere((p) => p.id == place.id);
+    if (i >= 0) {
+      _places[i] = place;
+    } else {
+      _places.add(place);
+    }
+  }
+
+  @override
+  Future<void> deletePlace(String id) async {
+    _places.removeWhere((p) => p.id == id);
+  }
+
+  @override
+  Future<void> replaceAllPlaces(List<SavedPlace> places) async {
+    _places = List.of(places);
+  }
+
+  @override
+  Future<void> switchProfile(String dbFileName) async {}
+
+  @override
   Future<void> saveSettings(PaceSettings settings) async {
     _settings = settings;
   }
@@ -835,6 +1060,8 @@ class MemoryPaceRepository implements PaceRepository {
     _wallets.clear();
     _coolingOff.clear();
     _smartRules.clear();
+    _challenges.clear();
+    _places.clear();
   }
 }
 
