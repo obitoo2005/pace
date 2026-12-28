@@ -32,11 +32,9 @@ class SettingsScreen extends StatelessWidget {
       listenable: controller,
       builder: (context, _) {
         final s = controller.settings;
-        final glassStatus = s.glassMode == GlassMode.auto
-            ? (controller.androidSdkInt >= 31
-                ? 'Auto (On · API ${controller.androidSdkInt})'
-                : 'Auto (Matte)')
-            : (s.glassMode == GlassMode.on ? 'On' : 'Off');
+        final supportsDynamic =
+            controller.androidSdkInt >= 31 &&
+                controller.dynamicAccentColor != null;
 
         return Scaffold(
           backgroundColor: c.background,
@@ -173,45 +171,15 @@ class SettingsScreen extends StatelessWidget {
                       ),
                     ),
                     Divider(height: 1, indent: 56, color: c.divider),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(Icons.blur_on_rounded,
-                                  size: 20, color: c.muted),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Liquid Glass', style: t.bodyLarge),
-                                    const SizedBox(height: 1),
-                                    Text(
-                                      'Android 12+ frosted chrome · $glassStatus',
-                                      style:
-                                          t.bodySmall?.copyWith(fontSize: 11.5),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Padding(
-                            padding: const EdgeInsets.only(left: 36),
-                            child: PaceSegmentedToggle(
-                              options: const ['Auto', 'On', 'Off'],
-                              compact: true,
-                              selectedIndex: s.glassMode.index,
-                              onChanged: (idx) => controller.updateSettings(
-                                s.copyWith(glassMode: GlassMode.values[idx]),
-                              ),
-                            ),
-                          ),
-                        ],
+                    _SettingsToggleRow(
+                      icon: Icons.color_lens_outlined,
+                      title: 'Wallpaper colors',
+                      subtitle: supportsDynamic
+                          ? 'Android 12+ Material You accent'
+                          : 'Available on Android 12+',
+                      value: s.dynamicColorEnabled,
+                      onChanged: (v) => controller.updateSettings(
+                        s.copyWith(dynamicColorEnabled: v),
                       ),
                     ),
                     Divider(height: 1, indent: 56, color: c.divider),
@@ -268,6 +236,13 @@ class SettingsScreen extends StatelessWidget {
                       title: 'Export CSV',
                       trailing: 'Share',
                       onTap: () => _shareExport(context, asJson: false),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.upload_file_outlined,
+                      title: 'Import CSV',
+                      trailing: 'Import',
+                      onTap: () => _importCsv(context),
                     ),
                     Divider(height: 1, indent: 56, color: c.divider),
                     _SettingsRow(
@@ -347,7 +322,7 @@ class SettingsScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     Text(
-                      'Pace · v1.2.0',
+                      'Pace · v1.3.0',
                       style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 4),
@@ -781,6 +756,73 @@ class SettingsScreen extends StatelessWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Export failed: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _importCsv(BuildContext context) async {
+    try {
+      final file = await FilePicker.pickFile(
+        dialogTitle: 'Select CSV file to import',
+        type: FileType.custom,
+        allowedExtensions: const ['csv', 'txt'],
+      );
+      if (file == null || file.path == null) return;
+      final raw = await File(file.path!).readAsString();
+      final parsed = PaceExportHelper.parseCsv(raw, controller.categories);
+      if (!context.mounted) return;
+      final c = context.pace;
+      final t = Theme.of(context).textTheme;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: c.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          title: Text('Import CSV?', style: t.headlineSmall),
+          content: Text(
+            'Found ${parsed.transactions.length} entries'
+            '${parsed.newCategories.isNotEmpty ? ' and ${parsed.newCategories.length} new categories' : ''}.\n\nThese will be added to your existing data.',
+            style: t.bodyMedium?.copyWith(color: c.muted),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text('Cancel', style: TextStyle(color: c.muted)),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: c.ink,
+                foregroundColor: c.background,
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Import'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true) {
+        await controller.importCsvData(
+          newCategories: parsed.newCategories,
+          transactions: parsed.transactions,
+        );
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Imported ${parsed.transactions.length} entries',
+              ),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not import CSV: $e')),
         );
       }
     }

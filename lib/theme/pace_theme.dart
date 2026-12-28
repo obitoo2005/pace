@@ -78,6 +78,50 @@ class PaceColors extends ThemeExtension<PaceColors> {
     isDark: true,
   );
 
+  /// Derives a serene Material You palette harmonized with the Android 12+
+  /// wallpaper accent while preserving Pace's crisp neutral readability.
+  static PaceColors fromDynamicAccent(Color accent, {required bool isDark}) {
+    final base = isDark ? dark : light;
+    final hsl = HSLColor.fromColor(accent);
+    final harmonized = hsl
+        .withSaturation(hsl.saturation.clamp(0.22, isDark ? 0.45 : 0.48))
+        .withLightness(isDark ? 0.68 : 0.42)
+        .toColor();
+    final mist = isDark
+        ? Color.alphaBlend(
+            harmonized.withValues(alpha: 0.22), const Color(0xFF1A1E1C))
+        : Color.alphaBlend(
+            harmonized.withValues(alpha: 0.14), const Color(0xFFFFFFFF));
+    final bg = isDark
+        ? Color.alphaBlend(
+            harmonized.withValues(alpha: 0.03), const Color(0xFF131514))
+        : Color.alphaBlend(
+            harmonized.withValues(alpha: 0.025), const Color(0xFFFAF9F7));
+    final subtle = isDark
+        ? Color.alphaBlend(
+            harmonized.withValues(alpha: 0.08), const Color(0xFF1E2220))
+        : Color.alphaBlend(
+            harmonized.withValues(alpha: 0.07), const Color(0xFFF3F1EC));
+    final surface = isDark
+        ? Color.alphaBlend(
+            harmonized.withValues(alpha: 0.05), const Color(0xFF1B1F1D))
+        : const Color(0xFFFFFFFF);
+    final track = isDark
+        ? Color.alphaBlend(
+            harmonized.withValues(alpha: 0.10), const Color(0xFF222825))
+        : Color.alphaBlend(
+            harmonized.withValues(alpha: 0.08), const Color(0xFFEBE8E1));
+
+    return base.copyWith(
+      background: bg,
+      surface: surface,
+      surfaceSubtle: subtle,
+      sage: harmonized,
+      sageMist: mist,
+      ringTrack: track,
+    );
+  }
+
   @override
   PaceColors copyWith({
     Color? background,
@@ -271,6 +315,11 @@ class PaceTheme {
         }),
         trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
         trackOutlineWidth: const WidgetStatePropertyAll(0),
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+        },
       ),
     );
   }

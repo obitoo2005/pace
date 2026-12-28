@@ -198,27 +198,64 @@ void main() {
     );
   });
 
-  test('Liquid Glass auto mode gates properly on Android 12 (API 31)',
+  test('Reimbursable expenses are excluded from budget totals and CSV round-trips',
       () async {
-    final oldRepo = MemoryPaceRepository(
+    final fixedNow = DateTime(2026, 12, 22, 12, 0);
+    final repo = MemoryPaceRepository(
       initialCategories: defaultPaceCategories(),
       initialSettings: const PaceSettings(hasCompletedOnboarding: true),
     );
-    final api29 = PaceController(repository: oldRepo, initialAndroidSdkInt: 29);
-    await api29.init();
-    expect(api29.shouldUseLiquidGlass, isFalse);
-
-    final api31 = PaceController(repository: oldRepo, initialAndroidSdkInt: 31);
-    await api31.init();
-    expect(api31.shouldUseLiquidGlass, isTrue);
-
-    await api31.updateSettings(
-      api31.settings.copyWith(glassMode: GlassMode.off),
+    final ctrl = PaceController(
+      repository: repo,
+      clock: () => fixedNow,
+      initialAndroidSdkInt: 34,
     );
-    expect(api31.shouldUseLiquidGlass, isFalse);
+    await ctrl.init();
+
+    await ctrl.saveTransaction(
+      TransactionItem(
+        id: 'tx_real',
+        title: 'Lunch',
+        amount: 20,
+        isIncome: false,
+        categoryId: 'cat_dining',
+        date: fixedNow,
+        createdAt: fixedNow,
+      ),
+    );
+    await ctrl.saveTransaction(
+      TransactionItem(
+        id: 'tx_pending',
+        title: 'Hotel for Alex',
+        amount: 200,
+        isIncome: false,
+        categoryId: 'cat_fun',
+        date: fixedNow,
+        isReimbursable: true,
+        createdAt: fixedNow,
+      ),
+    );
+
+    expect(ctrl.monthSpent, closeTo(20, 0.01));
+    expect(ctrl.monthPendingReimbursable, closeTo(200, 0.01));
+    expect(ctrl.groupedLog(entryFilter: 'pending').first.items.length, 1);
+
+    final csv = ctrl.exportCsv();
+    final parsed = PaceExportHelper.parseCsv(csv, ctrl.categories);
+    expect(parsed.transactions.length, 2);
+    expect(parsed.transactions.any((t) => t.isReimbursable), isTrue);
+
+    final genericCsv = 'Date,Description,Amount,Category\n'
+        '2026-12-20,"Coffee, Morning",4.50,Dining Out\n'
+        '2026-12-21,Gym Membership,35.00,Fitness\n';
+    final genericParsed =
+        PaceExportHelper.parseCsv(genericCsv, ctrl.categories);
+    expect(genericParsed.transactions.length, 2);
+    expect(genericParsed.newCategories.length, 1);
+    expect(genericParsed.newCategories.first.name, 'Fitness');
   });
 
-  testWidgets('Navigates across tabs with Liquid Glass enabled',
+  testWidgets('Navigates across tabs with Material 3 chrome',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.625;
@@ -232,7 +269,6 @@ void main() {
       initialSettings: const PaceSettings(
         currencyCode: 'USD',
         hasCompletedOnboarding: true,
-        glassMode: GlassMode.auto,
       ),
     );
     final ctrl = PaceController(
@@ -315,7 +351,7 @@ void main() {
       initialSettings: const PaceSettings(
         currencyCode: 'PKR',
         hasCompletedOnboarding: true,
-        glassMode: GlassMode.on,
+        dynamicColorEnabled: true,
       ),
     );
     final ctrl = PaceController(
@@ -331,16 +367,16 @@ void main() {
     expect(find.text('December'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    // Settings (Theme & Liquid Glass rows)
+    // Settings (Theme & Wallpaper colors rows)
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('Liquid Glass'),
+      find.text('Wallpaper colors'),
       150,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    expect(find.text('Liquid Glass'), findsOneWidget);
+    expect(find.text('Wallpaper colors'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));

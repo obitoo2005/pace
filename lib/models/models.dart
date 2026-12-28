@@ -179,6 +179,7 @@ class TransactionItem {
     required this.date,
     this.note = '',
     this.receiptPath,
+    this.isReimbursable = false,
     required this.createdAt,
   });
 
@@ -190,6 +191,7 @@ class TransactionItem {
   final DateTime date;
   final String note;
   final String? receiptPath;
+  final bool isReimbursable;
   final DateTime createdAt;
 
   TransactionItem copyWith({
@@ -203,6 +205,7 @@ class TransactionItem {
     String? note,
     String? receiptPath,
     bool clearReceipt = false,
+    bool? isReimbursable,
     DateTime? createdAt,
   }) {
     return TransactionItem(
@@ -214,6 +217,7 @@ class TransactionItem {
       date: date ?? this.date,
       note: note ?? this.note,
       receiptPath: clearReceipt ? null : (receiptPath ?? this.receiptPath),
+      isReimbursable: isReimbursable ?? this.isReimbursable,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -227,6 +231,7 @@ class TransactionItem {
         'date': date.millisecondsSinceEpoch,
         'note': note,
         'receipt_path': receiptPath,
+        'is_reimbursable': isReimbursable ? 1 : 0,
         'created_at': createdAt.millisecondsSinceEpoch,
       };
 
@@ -239,6 +244,7 @@ class TransactionItem {
         date: DateTime.fromMillisecondsSinceEpoch((map['date'] as num).toInt()),
         note: (map['note'] as String?) ?? '',
         receiptPath: map['receipt_path'] as String?,
+        isReimbursable: ((map['is_reimbursable'] as num?)?.toInt() ?? 0) == 1,
         createdAt: DateTime.fromMillisecondsSinceEpoch(
             (map['created_at'] as num?)?.toInt() ??
                 (map['date'] as num).toInt()),
@@ -403,8 +409,6 @@ class RecurringRule {
       );
 }
 
-enum GlassMode { auto, on, off }
-
 class CurrencyOption {
   const CurrencyOption(this.code, this.symbol, this.label,
       {this.decimals = 2, this.spaceAfter = false});
@@ -446,7 +450,7 @@ class PaceSettings {
     this.hasCompletedOnboarding = false,
     this.monthStartDay = 1,
     this.rolloverEnabled = false,
-    this.glassMode = GlassMode.auto,
+    this.dynamicColorEnabled = false,
     this.biometricLockEnabled = false,
     this.paceAlertsEnabled = false,
     this.dailyReminderEnabled = false,
@@ -463,7 +467,7 @@ class PaceSettings {
   final bool hasCompletedOnboarding;
   final int monthStartDay; // 1..28
   final bool rolloverEnabled;
-  final GlassMode glassMode;
+  final bool dynamicColorEnabled;
   final bool biometricLockEnabled;
   final bool paceAlertsEnabled;
   final bool dailyReminderEnabled;
@@ -483,7 +487,7 @@ class PaceSettings {
     bool? hasCompletedOnboarding,
     int? monthStartDay,
     bool? rolloverEnabled,
-    GlassMode? glassMode,
+    bool? dynamicColorEnabled,
     bool? biometricLockEnabled,
     bool? paceAlertsEnabled,
     bool? dailyReminderEnabled,
@@ -504,7 +508,7 @@ class PaceSettings {
           hasCompletedOnboarding ?? this.hasCompletedOnboarding,
       monthStartDay: (monthStartDay ?? this.monthStartDay).clamp(1, 28),
       rolloverEnabled: rolloverEnabled ?? this.rolloverEnabled,
-      glassMode: glassMode ?? this.glassMode,
+      dynamicColorEnabled: dynamicColorEnabled ?? this.dynamicColorEnabled,
       biometricLockEnabled:
           biometricLockEnabled ?? this.biometricLockEnabled,
       paceAlertsEnabled: paceAlertsEnabled ?? this.paceAlertsEnabled,

@@ -8,6 +8,7 @@ import '../data/pace_database.dart';
 import '../models/models.dart';
 import '../services/pace_backup_service.dart';
 import '../services/pace_platform.dart';
+import '../theme/pace_theme.dart';
 
 class PaceController extends ChangeNotifier {
   PaceController({
@@ -24,18 +25,16 @@ class PaceController extends ChangeNotifier {
   final PaceRepository _repo;
   final DateTime Function() _clock;
   int _androidSdkInt;
+  Color? _dynamicAccentColor;
 
   int get androidSdkInt => _androidSdkInt;
+  Color? get dynamicAccentColor => _dynamicAccentColor;
 
-  bool get shouldUseLiquidGlass {
-    switch (_settings.glassMode) {
-      case GlassMode.on:
-        return true;
-      case GlassMode.off:
-        return false;
-      case GlassMode.auto:
-        return _androidSdkInt >= 31; // Android 12+
+  PaceColors colorsFor({required bool isDark}) {
+    if (_settings.dynamicColorEnabled && _dynamicAccentColor != null) {
+      return PaceColors.fromDynamicAccent(_dynamicAccentColor!, isDark: isDark);
     }
+    return isDark ? PaceColors.dark : PaceColors.light;
   }
 
   bool _isReady = false;
@@ -66,21 +65,25 @@ class PaceController extends ChangeNotifier {
   DateTime get now => _clock();
 
   Future<void> init() async {
+    final fetchPlatform = _androidSdkInt == 0;
     final results = await Future.wait([
       _repo.loadCategories(),
       _repo.loadTransactions(),
       _repo.loadRecurringRules(),
       _repo.loadSavingsGoals(),
       _repo.loadSettings(),
-      if (_androidSdkInt == 0) PacePlatform.getSdkInt(),
+      if (fetchPlatform) PacePlatform.getSdkInt(),
+      if (fetchPlatform) PacePlatform.getDynamicAccentColor(),
     ]);
     _categories = results[0] as List<BudgetCategory>;
     _transactions = results[1] as List<TransactionItem>;
     _recurringRules = results[2] as List<RecurringRule>;
     _savingsGoals = results[3] as List<SavingsGoal>;
     _settings = results[4] as PaceSettings;
-    if (results.length > 5) {
-      _androidSdkInt = results[5] as int;
+    if (fetchPlatform && results.length > 6) {
+      _androidSdkInt = (results[5] as int?) ?? 0;
+      final rawColor = results[6] as int?;
+      _dynamicAccentColor = rawColor != null ? Color(rawColor) : null;
     }
 
     if (_categories.isEmpty && !_settings.hasCompletedOnboarding) {
@@ -202,7 +205,7 @@ class PaceController extends ChangeNotifier {
     final prevTxs = transactionsForMonth(prevAnchor);
     if (prevTxs.isEmpty) return 0.0;
     final prevSpent = prevTxs
-        .where((t) => !t.isIncome)
+        .where((t) => !t.isIncome && !t.isReimbursable)
         .fold(0.0, (sum, t) => sum + t.amount);
     final unused = baseMonthBudget - prevSpent;
     return unused > 0 ? unused : 0.0;
@@ -214,9 +217,13 @@ class PaceController extends ChangeNotifier {
 
   double spentInMonth(DateTime month) {
     return transactionsForMonth(month)
-        .where((t) => !t.isIncome)
+        .where((t) => !t.isIncome && !t.isReimbursable)
         .fold(0.0, (sum, t) => sum + t.amount);
   }
+
+  double get monthPendingReimbursable => transactionsForMonth(_selectedMonth)
+      .where((t) => !t.isIncome && t.isReimbursable)
+      .fold(0.0, (sum, t) => sum + t.amount);
 
   double incomeInMonth(DateTime month) {
     return transactionsForMonth(month)
@@ -277,7 +284,7 @@ class PaceController extends ChangeNotifier {
   Map<String, double> categorySpentMap(DateTime month) {
     final map = <String, double>{};
     for (final t in transactionsForMonth(month)) {
-      if (t.isIncome || t.categoryId == null) continue;
+      if (t.isIncome || t.isReimbursable || t.categoryId == null) continue;
       map[t.categoryId!] = (map[t.categoryId!] ?? 0) + t.amount;
     }
     return map;
@@ -286,7 +293,7 @@ class PaceController extends ChangeNotifier {
   double spentForCategory(String categoryId, [DateTime? month]) {
     final target = month ?? _selectedMonth;
     return transactionsForMonth(target)
-        .where((t) => !t.isIncome && t.categoryId == categoryId)
+        .where((t) => !t.isIncome && !t.isReimbursable && t.categoryId == categoryId)
         .fold(0.0, (sum, t) => sum + t.amount);
   }
 
@@ -330,12 +337,25 @@ class PaceController extends ChangeNotifier {
   List<DayLogGroup> groupedLog({
     String query = '',
     String? categoryId,
+    String entryFilter = 'all', // all | expense | income | receipts | pending
+    bool allTime = false,
     DateTime? month,
   }) {
     final targetMonth = month ?? _selectedMonth;
     final q = query.trim().toLowerCase();
-    final filtered = transactionsForMonth(targetMonth).where((t) {
+    final source = allTime ? _transactions : transactionsForMonth(targetMonth);
+    final filtered = source.where((t) {
       if (categoryId != null && t.categoryId != categoryId) return false;
+      switch (entryFilter) {
+        case 'expense':
+          if (t.isIncome) return false;
+        case 'income':
+          if (!t.isIncome) return false;
+        case 'receipts':
+          if (t.receiptPath == null || t.receiptPath!.isEmpty) return false;
+        case 'pending':
+          if (!t.isReimbursable) return false;
+      }
       if (q.isEmpty) return true;
       final catName = categoryById(t.categoryId)?.name.toLowerCase() ?? '';
       return t.title.toLowerCase().contains(q) ||
@@ -353,7 +373,7 @@ class PaceController extends ChangeNotifier {
       final items = map[day]!
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       final spent = items
-          .where((t) => !t.isIncome)
+          .where((t) => !t.isIncome && !t.isReimbursable)
           .fold(0.0, (sum, t) => sum + t.amount);
       final income = items
           .where((t) => t.isIncome)
@@ -379,7 +399,7 @@ class PaceController extends ChangeNotifier {
   Map<String, double> yearlyCategorySpent(int year) {
     final map = <String, double>{};
     for (final t in _transactions) {
-      if (t.isIncome || t.date.year != year || t.categoryId == null) continue;
+      if (t.isIncome || t.isReimbursable || t.date.year != year || t.categoryId == null) continue;
       map[t.categoryId!] = (map[t.categoryId!] ?? 0) + t.amount;
     }
     return map;
@@ -387,7 +407,7 @@ class PaceController extends ChangeNotifier {
 
   double yearlyTotalSpent(int year) {
     return _transactions
-        .where((t) => !t.isIncome && t.date.year == year)
+        .where((t) => !t.isIncome && !t.isReimbursable && t.date.year == year)
         .fold(0.0, (sum, t) => sum + t.amount);
   }
 
@@ -424,7 +444,7 @@ class PaceController extends ChangeNotifier {
   Map<int, double> dailySpentMapForMonth(DateTime month) {
     final map = <int, double>{};
     for (final tx in _transactions) {
-      if (tx.isIncome) continue;
+      if (tx.isIncome || tx.isReimbursable) continue;
       if (tx.date.year == month.year && tx.date.month == month.month) {
         map[tx.date.day] = (map[tx.date.day] ?? 0) + tx.amount;
       }
@@ -816,6 +836,24 @@ class PaceController extends ChangeNotifier {
   }
 
   // ---- Export ----
+
+  Future<void> importCsvData({
+    required List<BudgetCategory> newCategories,
+    required List<TransactionItem> transactions,
+  }) async {
+    for (final cat in newCategories) {
+      _categories.add(cat);
+      await _repo.upsertCategory(cat);
+    }
+    for (final tx in transactions) {
+      _transactions.insert(0, tx);
+      await _repo.upsertTransaction(tx);
+    }
+    _sortData();
+    notifyListeners();
+    _syncWidget();
+    _scheduleAutoBackup();
+  }
 
   String exportCsv() => PaceExportHelper.toCsv(_transactions, _categories);
 

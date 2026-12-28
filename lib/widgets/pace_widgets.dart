@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 
 import '../models/models.dart';
 import '../theme/pace_theme.dart';
-import 'liquid_glass.dart';
 
 /// Soft rounded white/slate card matching the serene Pace visual language.
 class PaceCard extends StatelessWidget {
@@ -243,30 +242,24 @@ class PaceCategoryBadge extends StatelessWidget {
   }
 }
 
-/// Floating Liquid Glass capsule bar with draggable droplet lens pill
-/// and a detached circular glass "+" orb (iOS 26 style — zero content overlap).
+/// Crisp native Material 3 tonal bottom navigation bar with a soft indicator
+/// pill and a tactile rounded `+` action button (zero blur, locked 120 Hz).
 class PaceBottomBar extends StatefulWidget {
   const PaceBottomBar({
     super.key,
     required this.currentIndex,
     required this.onTap,
     required this.onAdd,
-    this.glassEnabled = false,
   });
 
   final int currentIndex;
   final ValueChanged<int> onTap;
   final VoidCallback onAdd;
-  final bool glassEnabled;
 
-  static const double barHeight = 58;
+  static const double barHeight = 64;
 
-  /// Bottom scroll padding needed so content clears the floating glass capsule
-  /// cleanly across gesture-nav and 3-button Android navigation bars.
-  static double clearanceFor(BuildContext context) {
-    final bottomPadding = MediaQuery.paddingOf(context).bottom;
-    return math.max(12, bottomPadding + 8) + barHeight + 16;
-  }
+  /// Comfortable bottom padding inside scrolling lists.
+  static double clearanceFor(BuildContext context) => 20;
 
   @override
   State<PaceBottomBar> createState() => _PaceBottomBarState();
@@ -292,196 +285,94 @@ class _PaceBottomBarState extends State<PaceBottomBar> {
     ),
   ];
 
-  double? _dragFraction;
-  int? _lastHoverIndex;
   bool _addPressed = false;
-
-  void _handleDragUpdate(DragUpdateDetails d, double barWidth) {
-    final slotWidth = barWidth / _items.length;
-    final raw = ((d.localPosition.dx - slotWidth / 2) / (barWidth - slotWidth))
-        .clamp(0.0, 1.0);
-    final idx = (raw * (_items.length - 1)).round();
-    if (idx != _lastHoverIndex) {
-      _lastHoverIndex = idx;
-      HapticFeedback.selectionClick();
-    }
-    setState(() => _dragFraction = raw);
-  }
-
-  void _handleDragEnd(DragEndDetails _) {
-    final f = _dragFraction;
-    if (f != null) {
-      final idx = (f * (_items.length - 1)).round();
-      setState(() {
-        _dragFraction = null;
-        _lastHoverIndex = null;
-      });
-      widget.onTap(idx);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.pace;
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
-    final isDragging = _dragFraction != null;
-    final targetAlignX = isDragging
-        ? (-1.0 + _dragFraction! * 2.0)
-        : (-1.0 + (widget.currentIndex / (_items.length - 1)) * 2.0);
-    final visualIndex = isDragging
-        ? (_dragFraction! * (_items.length - 1)).round()
-        : widget.currentIndex;
 
-    const double barHeight = PaceBottomBar.barHeight;
-    final capsuleInnerH = barHeight - 8;
-
-    return Padding(
+    return Container(
+      decoration: BoxDecoration(
+        color: c.surface,
+        border: Border(
+          top: BorderSide(
+            color: c.isDark ? c.border : c.divider,
+            width: 0.8,
+          ),
+        ),
+      ),
       padding: EdgeInsets.fromLTRB(
+        10,
+        8,
         14,
-        0,
-        14,
-        math.max(12, bottomPadding + 8),
+        math.max(10, bottomPadding + 6),
       ),
       child: Row(
         children: [
-          // Main 4-tab floating Liquid Glass capsule
           Expanded(
-            child: LiquidGlassSurface(
-              enabled: widget.glassEnabled,
-              borderRadius: BorderRadius.circular(999),
-              blurSigma: 16,
-              tintOpacity: c.isDark ? 0.16 : 0.18,
-              highlightAlignX: targetAlignX,
-              padding: const EdgeInsets.all(4),
-              child: SizedBox(
-                height: capsuleInnerH,
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final barWidth = constraints.maxWidth;
-                    final pillWidth = barWidth / _items.length;
-                    return GestureDetector(
+            child: SizedBox(
+              height: 54,
+              child: Row(
+                children: List.generate(_items.length, (i) {
+                  final item = _items[i];
+                  final active = i == widget.currentIndex;
+                  return Expanded(
+                    child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onHorizontalDragStart: (d) {
-                        _lastHoverIndex = widget.currentIndex;
-                        final slotWidth = barWidth / _items.length;
-                        final raw = ((d.localPosition.dx - slotWidth / 2) /
-                                (barWidth - slotWidth))
-                            .clamp(0.0, 1.0);
-                        setState(() => _dragFraction = raw);
+                      onTap: () {
+                        if (i != widget.currentIndex) {
+                          HapticFeedback.selectionClick();
+                        }
+                        widget.onTap(i);
                       },
-                      onHorizontalDragUpdate: (d) =>
-                          _handleDragUpdate(d, barWidth),
-                      onHorizontalDragEnd: _handleDragEnd,
-                      onHorizontalDragCancel: () => setState(() {
-                        _dragFraction = null;
-                        _lastHoverIndex = null;
-                      }),
-                      child: Stack(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          // Clear crystal liquid droplet lens pill (stretches on drag)
-                          AnimatedAlign(
-                            duration:
-                                Duration(milliseconds: isDragging ? 0 : 320),
-                            curve: Curves.easeOutBack,
-                            alignment: Alignment(targetAlignX, 0),
-                            child: AnimatedScale(
-                              scale: isDragging ? 1.06 : 1.0,
-                              duration: const Duration(milliseconds: 160),
-                              curve: Curves.easeOutCubic,
-                              child: AnimatedContainer(
-                                duration: Duration(
-                                    milliseconds: isDragging ? 110 : 240),
-                                curve: Curves.easeOutCubic,
-                                width: isDragging ? pillWidth + 6 : pillWidth,
-                                height: capsuleInnerH,
-                                child: LiquidGlassLensPill(
-                                  width: isDragging ? pillWidth + 6 : pillWidth,
-                                  height: capsuleInnerH,
-                                  glassEnabled: widget.glassEnabled,
-                                  highlightAlignX: targetAlignX,
-                                  isDragging: isDragging,
-                                ),
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOutCubic,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: active ? c.sageMist : Colors.transparent,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Icon(
+                              active ? item.activeIcon : item.icon,
+                              size: 21,
+                              color: active ? c.sage : c.muted,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              item.label,
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontFamily: PaceTheme.fontFamily,
+                                fontSize: 10.5,
+                                fontWeight:
+                                    active ? FontWeight.w600 : FontWeight.w500,
+                                color: active ? c.ink : c.muted,
+                                letterSpacing: 0.05,
                               ),
                             ),
                           ),
-
-                          // Tab icons & crisp labels
-                          Row(
-                            children: List.generate(_items.length, (i) {
-                              final item = _items[i];
-                              final active = i == visualIndex;
-                              return Expanded(
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () {
-                                    if (i != widget.currentIndex) {
-                                      HapticFeedback.selectionClick();
-                                    }
-                                    widget.onTap(i);
-                                  },
-                                  child: Center(
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 2),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          AnimatedScale(
-                                            scale: active ? 1.07 : 1.0,
-                                            duration: const Duration(
-                                                milliseconds: 180),
-                                            curve: Curves.easeOutCubic,
-                                            child: Icon(
-                                              active
-                                                  ? item.activeIcon
-                                                  : item.icon,
-                                              size: 20,
-                                              color: active
-                                                  ? c.ink
-                                                  : c.muted
-                                                      .withValues(alpha: 0.85),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 1.5),
-                                          FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            child: Text(
-                                              item.label,
-                                              maxLines: 1,
-                                              style: TextStyle(
-                                                fontFamily:
-                                                    PaceTheme.fontFamily,
-                                                fontSize: 10,
-                                                fontWeight: active
-                                                    ? FontWeight.w600
-                                                    : FontWeight.w500,
-                                                color: active
-                                                    ? c.ink
-                                                    : c.muted.withValues(
-                                                        alpha: 0.88),
-                                                letterSpacing: 0.05,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }),
-                          ),
                         ],
                       ),
-                    );
-                  },
-                ),
+                    ),
+                  );
+                }),
               ),
             ),
           ),
           const SizedBox(width: 8),
 
-          // Detached circular Liquid Glass "+" orb — zero overlap with content
+          // Crisp Material 3 rounded-square quick-add FAB
           GestureDetector(
             onTapDown: (_) => setState(() => _addPressed = true),
             onTapCancel: () => setState(() => _addPressed = false),
@@ -491,30 +382,29 @@ class _PaceBottomBarState extends State<PaceBottomBar> {
               widget.onAdd();
             },
             child: AnimatedScale(
-              scale: _addPressed ? 0.90 : 1.0,
-              duration: const Duration(milliseconds: 120),
+              scale: _addPressed ? 0.92 : 1.0,
+              duration: const Duration(milliseconds: 110),
               curve: Curves.easeOutCubic,
-              child: LiquidGlassSurface(
-                enabled: widget.glassEnabled,
-                blurSigma: 14,
-                tintColor: c.isDark ? c.sage : c.ink,
-                tintOpacity: widget.glassEnabled
-                    ? (c.isDark ? 0.72 : 0.76)
-                    : null,
-                darkSheen: !c.isDark,
-                highlightAlignX: -0.5,
-                borderRadius: BorderRadius.circular(999),
-                shadowOpacity: 1.15,
-                child: SizedBox(
-                  width: barHeight,
-                  height: barHeight,
-                  child: Icon(
-                    Icons.add_rounded,
-                    size: 26,
-                    color: c.isDark
-                        ? const Color(0xFF141715)
-                        : const Color(0xFFFAF9F7),
-                  ),
+              child: Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  color: c.isDark ? c.sage : c.ink,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: c.isDark
+                      ? null
+                      : [
+                          BoxShadow(
+                            color: c.ink.withValues(alpha: 0.16),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                ),
+                child: Icon(
+                  Icons.add_rounded,
+                  size: 26,
+                  color: c.isDark ? const Color(0xFF141715) : c.background,
                 ),
               ),
             ),

@@ -10,7 +10,6 @@ import '../models/models.dart';
 import '../services/pace_backup_service.dart';
 import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
-import '../widgets/liquid_glass.dart';
 import '../widgets/pace_widgets.dart';
 
 Future<void> showAddExpenseSheet(
@@ -58,6 +57,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
   late String? _categoryId;
   late DateTime _date;
   String? _receiptPath;
+  bool _isReimbursable = false;
   late TextEditingController _noteCtrl;
   bool _showNoteField = false;
   bool _cursorOn = true;
@@ -79,6 +79,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
         (cats.isNotEmpty ? cats.first.id : null);
     _date = e?.date ?? widget.presetDate ?? widget.controller.now;
     _receiptPath = e?.receiptPath;
+    _isReimbursable = e?.isReimbursable ?? false;
     final initialNote = e?.title ?? '';
     _noteCtrl = TextEditingController(
       text: e != null
@@ -185,6 +186,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
       date: _date,
       note: note,
       receiptPath: _receiptPath,
+      isReimbursable: _isIncome ? false : _isReimbursable,
       createdAt: widget.editing?.createdAt ?? DateTime.now(),
     );
     await widget.controller.saveTransaction(item);
@@ -325,15 +327,11 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
 
     return Padding(
       padding: EdgeInsets.only(top: isCompactH ? 28 : 48, bottom: bottomInset),
-      child: LiquidGlassSurface(
-        enabled: widget.controller.shouldUseLiquidGlass,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-        blurSigma: 24,
-        tintColor: c.surface,
-        tintOpacity: widget.controller.shouldUseLiquidGlass
-            ? (c.isDark ? 0.58 : 0.68)
-            : null,
-        shadowOpacity: 0.65,
+      child: Container(
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -665,6 +663,45 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                                 ],
                               ),
                             ),
+                          if (!_isIncome) ...[
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              child:
+                                  Text('·', style: TextStyle(color: c.muted)),
+                            ),
+                            GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setState(
+                                    () => _isReimbursable = !_isReimbursable);
+                              },
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _isReimbursable
+                                        ? Icons.schedule_rounded
+                                        : Icons.swap_horiz_rounded,
+                                    size: 15,
+                                    color:
+                                        _isReimbursable ? c.amber : c.muted,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    _isReimbursable ? 'Pending' : 'Split',
+                                    style: t.bodyMedium?.copyWith(
+                                      color:
+                                          _isReimbursable ? c.amber : c.muted,
+                                      fontWeight: _isReimbursable
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

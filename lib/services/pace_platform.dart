@@ -33,6 +33,17 @@ class PacePlatform {
     }
   }
 
+  /// Returns Android 12+ Material You wallpaper accent color as ARGB int, or null.
+  static Future<int?> getDynamicAccentColor() async {
+    try {
+      return await _channel
+          .invokeMethod<int>('getDynamicAccentColor')
+          .timeout(const Duration(milliseconds: 500));
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Returns and clears any pending launch action (`add_expense`) from shortcut or widget.
   static Future<String?> consumeLaunchAction() async {
     try {

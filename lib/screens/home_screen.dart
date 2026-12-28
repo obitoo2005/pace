@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
-import '../widgets/liquid_glass.dart';
 import '../widgets/pace_widgets.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -27,7 +26,6 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.pace;
     final t = Theme.of(context).textTheme;
-    final glass = controller.shouldUseLiquidGlass;
     final monthName = DateFormat('MMMM').format(controller.selectedMonth);
     final isCurrentYear =
         controller.selectedMonth.year == controller.now.year;
@@ -214,17 +212,16 @@ class HomeScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 22),
 
-                    // Safe-to-spend pill (translucent tinted glass on Android 12+)
+                    // Safe-to-spend tonal pill (native Material 3 surface)
                     Center(
-                      child: LiquidGlassSurface(
-                        enabled: glass,
-                        blurSigma: 12,
-                        tintColor: pillBg,
-                        tintOpacity: c.isDark ? 0.36 : 0.56,
-                        shadowOpacity: 0.3,
+                      child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 18,
                           vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: pillBg,
+                          borderRadius: BorderRadius.circular(999),
                         ),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
@@ -244,6 +241,19 @@ class HomeScreen extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (controller.monthPendingReimbursable > 0.01) ...[
+                      const SizedBox(height: 8),
+                      Center(
+                        child: Text(
+                          '${controller.formatMoney(controller.monthPendingReimbursable)} pending reimbursement',
+                          style: t.bodySmall?.copyWith(
+                            fontSize: 11.5,
+                            color: c.amber,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 28),
 
                     // Top Categories Card

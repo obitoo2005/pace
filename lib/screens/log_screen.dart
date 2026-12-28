@@ -24,6 +24,8 @@ class LogScreen extends StatefulWidget {
 class _LogScreenState extends State<LogScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   String? _selectedCategoryId;
+  String _entryFilter = 'all'; // all | expense | income | receipts | pending
+  bool _allTime = false;
 
   @override
   void initState() {
@@ -61,8 +63,21 @@ class _LogScreenState extends State<LogScreen> {
     final groups = widget.controller.groupedLog(
       query: _searchCtrl.text,
       categoryId: _selectedCategoryId,
+      entryFilter: _entryFilter,
+      allTime: _allTime,
     );
     final categories = widget.controller.categories;
+    final filteredItems = groups.expand((g) => g.items).toList();
+    final filteredSpent = filteredItems
+        .where((i) => !i.isIncome && !i.isReimbursable)
+        .fold(0.0, (s, i) => s + i.amount);
+    final filteredIncome = filteredItems
+        .where((i) => i.isIncome)
+        .fold(0.0, (s, i) => s + i.amount);
+    final hasActiveFilter = _searchCtrl.text.trim().isNotEmpty ||
+        _selectedCategoryId != null ||
+        _entryFilter != 'all' ||
+        _allTime;
 
     return Scaffold(
       backgroundColor: c.background,
@@ -83,11 +98,38 @@ class _LogScreenState extends State<LogScreen> {
                       children: [
                         Text('Log', style: t.headlineMedium),
                         const Spacer(),
-                        PacePeriodSwitcher(
-                          label: DateFormat('MMM')
-                              .format(widget.controller.selectedMonth),
-                          onPrev: () => widget.controller.shiftMonth(-1),
-                          onNext: () => widget.controller.shiftMonth(1),
+                        if (!_allTime)
+                          PacePeriodSwitcher(
+                            label: DateFormat('MMM')
+                                .format(widget.controller.selectedMonth),
+                            onPrev: () => widget.controller.shiftMonth(-1),
+                            onNext: () => widget.controller.shiftMonth(1),
+                          ),
+                        const SizedBox(width: 4),
+                        GestureDetector(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _allTime = !_allTime);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _allTime ? c.ink : c.surfaceSubtle,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              'All',
+                              style: TextStyle(
+                                fontFamily: PaceTheme.fontFamily,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: _allTime ? c.background : c.muted,
+                              ),
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -161,8 +203,55 @@ class _LogScreenState extends State<LogScreen> {
                   children: [
                     _FilterPill(
                       label: 'All',
-                      active: _selectedCategoryId == null,
-                      onTap: () => setState(() => _selectedCategoryId = null),
+                      active: _selectedCategoryId == null && _entryFilter == 'all',
+                      onTap: () => setState(() {
+                        _selectedCategoryId = null;
+                        _entryFilter = 'all';
+                      }),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: _FilterPill(
+                        label: 'Expenses',
+                        active: _entryFilter == 'expense',
+                        onTap: () => setState(
+                          () => _entryFilter =
+                              _entryFilter == 'expense' ? 'all' : 'expense',
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: _FilterPill(
+                        label: 'Income',
+                        active: _entryFilter == 'income',
+                        onTap: () => setState(
+                          () => _entryFilter =
+                              _entryFilter == 'income' ? 'all' : 'income',
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: _FilterPill(
+                        label: 'Receipts',
+                        active: _entryFilter == 'receipts',
+                        onTap: () => setState(
+                          () => _entryFilter =
+                              _entryFilter == 'receipts' ? 'all' : 'receipts',
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: _FilterPill(
+                        label: 'Pending',
+                        active: _entryFilter == 'pending',
+                        onTap: () => setState(
+                          () => _entryFilter =
+                              _entryFilter == 'pending' ? 'all' : 'pending',
+                        ),
+                      ),
                     ),
                     ...categories.map(
                       (cat) => Padding(
@@ -182,7 +271,35 @@ class _LogScreenState extends State<LogScreen> {
               ),
             ),
 
-            const SliverToBoxAdapter(child: SizedBox(height: 22)),
+            // Live filtered summary bar
+            if (hasActiveFilter && filteredItems.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(26, 14, 26, 0),
+                  child: Row(
+                    children: [
+                      Text(
+                        '${filteredItems.length} ${filteredItems.length == 1 ? 'entry' : 'entries'}',
+                        style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      const Spacer(),
+                      Text(
+                        _entryFilter == 'income'
+                            ? '+${widget.controller.formatMoney(filteredIncome)}'
+                            : '${widget.controller.formatMoney(filteredSpent)} spent',
+                        style: PaceTheme.tabular(
+                          t.bodySmall!.copyWith(
+                            color: _entryFilter == 'income' ? c.sage : c.ink,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+            const SliverToBoxAdapter(child: SizedBox(height: 18)),
 
             if (groups.isEmpty)
               SliverFillRemaining(
@@ -324,6 +441,36 @@ class _LogScreenState extends State<LogScreen> {
                                                             .ellipsis,
                                                       ),
                                                     ),
+                                                    if (item.isReimbursable) ...[
+                                                      const SizedBox(width: 6),
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 6,
+                                                          vertical: 2,
+                                                        ),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: c.amberMist,
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(
+                                                                      999),
+                                                        ),
+                                                        child: Text(
+                                                          'Pending',
+                                                          style: TextStyle(
+                                                            fontFamily: PaceTheme
+                                                                .fontFamily,
+                                                            fontSize: 9.5,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                            color: c.amber,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
                                                     if (item.receiptPath !=
                                                             null &&
                                                         item.receiptPath!

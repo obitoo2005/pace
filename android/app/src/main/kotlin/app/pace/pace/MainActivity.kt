@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -33,6 +34,22 @@ class MainActivity : FlutterFragmentActivity() {
             ch.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "getSdkInt" -> result.success(Build.VERSION.SDK_INT)
+
+                    "getDynamicAccentColor" -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            try {
+                                val argb = ContextCompat.getColor(
+                                    this,
+                                    android.R.color.system_accent1_600
+                                )
+                                result.success(argb)
+                            } catch (_: Exception) {
+                                result.success(null)
+                            }
+                        } else {
+                            result.success(null)
+                        }
+                    }
 
                     "consumeLaunchAction" -> {
                         val action = pendingAction

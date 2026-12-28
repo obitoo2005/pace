@@ -5,7 +5,8 @@
     <application
         android:label="Pace"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:enableOnBackInvokedCallback="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -42,6 +43,17 @@
         <receiver
             android:name=".DailyReminderReceiver"
             android:exported="false" />
+
+        <service
+            android:name=".PaceQuickTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_pace"
+            android:label="Log expense"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <meta-data
             android:name="flutterEmbedding"

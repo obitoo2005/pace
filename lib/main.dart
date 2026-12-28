@@ -109,8 +109,8 @@ class _PaceAppState extends State<PaceApp> with WidgetsBindingObserver {
         return MaterialApp(
           title: 'Pace',
           debugShowCheckedModeBanner: false,
-          theme: PaceTheme.build(PaceColors.light),
-          darkTheme: PaceTheme.build(PaceColors.dark),
+          theme: PaceTheme.build(widget.controller.colorsFor(isDark: false)),
+          darkTheme: PaceTheme.build(widget.controller.colorsFor(isDark: true)),
           themeMode: widget.controller.settings.themeMode,
           builder: (context, child) {
             final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -237,8 +237,6 @@ class _PaceShellState extends State<PaceShell> {
 
     return Scaffold(
       backgroundColor: c.background,
-      // Lets content scroll seamlessly underneath the floating Liquid Glass capsule bar!
-      extendBody: true,
       body: AnimatedSwitcher(
         duration: const Duration(milliseconds: 220),
         switchInCurve: Curves.easeOutCubic,
@@ -254,7 +252,6 @@ class _PaceShellState extends State<PaceShell> {
       ),
       bottomNavigationBar: PaceBottomBar(
         currentIndex: _tab,
-        glassEnabled: widget.controller.shouldUseLiquidGlass,
         onAdd: _openAddExpense,
         onTap: (index) {
           setState(() {

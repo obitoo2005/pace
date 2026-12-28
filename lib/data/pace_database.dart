@@ -44,7 +44,7 @@ class SqflitePaceRepository implements PaceRepository {
   static const _kOnboarded = 'pace_onboarded';
   static const _kMonthStartDay = 'pace_month_start_day';
   static const _kRollover = 'pace_rollover_enabled';
-  static const _kGlassMode = 'pace_glass_mode';
+  static const _kDynamicColor = 'pace_dynamic_color_enabled';
   static const _kBiometric = 'pace_biometric_lock';
   static const _kPaceAlerts = 'pace_alerts_enabled';
   static const _kDailyReminder = 'pace_daily_reminder_enabled';
@@ -90,7 +90,7 @@ class SqflitePaceRepository implements PaceRepository {
     final dbPath = p.join(dir, 'pace_v1.db');
     _db = await openDatabase(
       dbPath,
-      version: 3,
+      version: 4,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE categories (
@@ -112,6 +112,7 @@ class SqflitePaceRepository implements PaceRepository {
             date INTEGER NOT NULL,
             note TEXT NOT NULL DEFAULT '',
             receipt_path TEXT,
+            is_reimbursable INTEGER NOT NULL DEFAULT 0,
             created_at INTEGER NOT NULL
           )
         ''');
@@ -135,6 +136,15 @@ class SqflitePaceRepository implements PaceRepository {
                 'ALTER TABLE transactions ADD COLUMN receipt_path TEXT');
           }
           await _createGoalsTable(db);
+        }
+        if (oldVersion < 4) {
+          final cols = await db.rawQuery('PRAGMA table_info(transactions)');
+          final hasReimb =
+              cols.any((c) => c['name'] == 'is_reimbursable');
+          if (!hasReimb) {
+            await db.execute(
+                'ALTER TABLE transactions ADD COLUMN is_reimbursable INTEGER NOT NULL DEFAULT 0');
+          }
         }
       },
     );
@@ -190,7 +200,7 @@ class SqflitePaceRepository implements PaceRepository {
     final onboarded = prefs.getBool(_kOnboarded) ?? false;
     final monthStartDay = (prefs.getInt(_kMonthStartDay) ?? 1).clamp(1, 28);
     final rollover = prefs.getBool(_kRollover) ?? false;
-    final glassIdx = prefs.getInt(_kGlassMode) ?? GlassMode.auto.index;
+    final dynamicColor = prefs.getBool(_kDynamicColor) ?? false;
     final biometric = prefs.getBool(_kBiometric) ?? false;
     final paceAlerts = prefs.getBool(_kPaceAlerts) ?? false;
     final dailyReminder = prefs.getBool(_kDailyReminder) ?? false;
@@ -203,9 +213,6 @@ class SqflitePaceRepository implements PaceRepository {
     final mode = themeIndex >= 0 && themeIndex < ThemeMode.values.length
         ? ThemeMode.values[themeIndex]
         : ThemeMode.system;
-    final glassMode = glassIdx >= 0 && glassIdx < GlassMode.values.length
-        ? GlassMode.values[glassIdx]
-        : GlassMode.auto;
 
     return PaceSettings(
       currencyCode: currencyCode,
@@ -214,7 +221,7 @@ class SqflitePaceRepository implements PaceRepository {
       hasCompletedOnboarding: onboarded,
       monthStartDay: monthStartDay,
       rolloverEnabled: rollover,
-      glassMode: glassMode,
+      dynamicColorEnabled: dynamicColor,
       biometricLockEnabled: biometric,
       paceAlertsEnabled: paceAlerts,
       dailyReminderEnabled: dailyReminder,
@@ -361,7 +368,7 @@ class SqflitePaceRepository implements PaceRepository {
     await prefs.setBool(_kOnboarded, settings.hasCompletedOnboarding);
     await prefs.setInt(_kMonthStartDay, settings.monthStartDay);
     await prefs.setBool(_kRollover, settings.rolloverEnabled);
-    await prefs.setInt(_kGlassMode, settings.glassMode.index);
+    await prefs.setBool(_kDynamicColor, settings.dynamicColorEnabled);
     await prefs.setBool(_kBiometric, settings.biometricLockEnabled);
     await prefs.setBool(_kPaceAlerts, settings.paceAlertsEnabled);
     await prefs.setBool(_kDailyReminder, settings.dailyReminderEnabled);
@@ -542,7 +549,8 @@ class PaceExportHelper {
   ) {
     final catMap = {for (final c in categories) c.id: c.name};
     final dateFmt = DateFormat('yyyy-MM-dd');
-    final buf = StringBuffer('date,type,title,category,amount,note\n');
+    final buf =
+        StringBuffer('date,type,title,category,amount,note,reimbursable\n');
     for (final t in transactions) {
       final type = t.isIncome ? 'income' : 'expense';
       final cat = t.categoryId != null ? (catMap[t.categoryId] ?? '') : '';
@@ -553,9 +561,176 @@ class PaceExportHelper {
         _csvEscape(cat),
         t.amount.toStringAsFixed(2),
         _csvEscape(t.note),
+        t.isReimbursable ? '1' : '0',
       ].join(','));
     }
     return buf.toString();
+  }
+
+  /// Parses Pace CSV exports or generic bank CSVs (`date, amount, title/description, category`).
+  static ({
+    List<TransactionItem> transactions,
+    List<BudgetCategory> newCategories,
+  }) parseCsv(String raw, List<BudgetCategory> existingCategories) {
+    final rows = _parseCsvRows(raw);
+    if (rows.isEmpty) {
+      throw const FormatException('CSV file is empty.');
+    }
+
+    final header = rows.first.map((h) => h.trim().toLowerCase()).toList();
+    int col(List<String> names) {
+      for (final n in names) {
+        final idx = header.indexOf(n);
+        if (idx >= 0) return idx;
+      }
+      return -1;
+    }
+
+    final hasHeader = col(['date', 'amount', 'title', 'description', 'merchant']) >= 0;
+    final dataRows = hasHeader ? rows.skip(1) : rows;
+    final dateIdx = hasHeader ? col(['date', 'transaction date', 'posted date']) : 0;
+    final typeIdx = hasHeader ? col(['type', 'kind']) : 1;
+    final titleIdx = hasHeader
+        ? col(['title', 'description', 'merchant', 'name', 'memo'])
+        : 2;
+    final catIdx = hasHeader ? col(['category', 'group']) : 3;
+    final amountIdx = hasHeader ? col(['amount', 'value', 'total']) : 4;
+    final noteIdx = hasHeader ? col(['note', 'notes', 'comment']) : 5;
+    final reimbIdx = hasHeader ? col(['reimbursable', 'pending']) : 6;
+
+    if (amountIdx < 0) {
+      throw const FormatException('Could not find an "amount" column.');
+    }
+
+    final catByName = <String, BudgetCategory>{
+      for (final c in existingCategories) c.name.trim().toLowerCase(): c,
+    };
+    final newCats = <BudgetCategory>[];
+    final imported = <TransactionItem>[];
+    final now = DateTime.now();
+    var seq = 0;
+
+    for (final row in dataRows) {
+      if (row.every((cell) => cell.trim().isEmpty)) continue;
+      String cell(int i) => (i >= 0 && i < row.length) ? row[i].trim() : '';
+
+      final rawAmt = cell(amountIdx).replaceAll(RegExp(r'[^0-9.\-]'), '');
+      final parsedAmt = double.tryParse(rawAmt);
+      if (parsedAmt == null || parsedAmt == 0) continue;
+
+      final typeStr = cell(typeIdx).toLowerCase();
+      final isIncome = typeStr == 'income' ||
+          typeStr == 'credit' ||
+          (typeStr.isEmpty && parsedAmt > 0 && hasHeader && col(['type']) < 0 && false);
+      final amount = parsedAmt.abs();
+
+      final dateStr = cell(dateIdx);
+      final date = _tryParseDate(dateStr) ?? now;
+      final title = cell(titleIdx).isNotEmpty ? cell(titleIdx) : 'Imported entry';
+      final note = cell(noteIdx);
+      final reimbStr = cell(reimbIdx).toLowerCase();
+      final isReimbursable =
+          reimbStr == '1' || reimbStr == 'true' || reimbStr == 'yes';
+
+      String? categoryId;
+      final catName = cell(catIdx);
+      if (!isIncome && catName.isNotEmpty) {
+        final key = catName.toLowerCase();
+        final existing = catByName[key];
+        if (existing != null) {
+          categoryId = existing.id;
+        } else {
+          final created = BudgetCategory(
+            id: 'cat_imp_${now.microsecondsSinceEpoch}_$seq',
+            name: catName,
+            iconKey: 'other',
+            colorKey: CategoryPalette
+                .swatches[(catByName.length) % CategoryPalette.swatches.length]
+                .key,
+            monthlyLimit: 300,
+            sortOrder: existingCategories.length + newCats.length,
+          );
+          catByName[key] = created;
+          newCats.add(created);
+          categoryId = created.id;
+        }
+      }
+
+      imported.add(
+        TransactionItem(
+          id: 'tx_csv_${now.microsecondsSinceEpoch}_${seq++}',
+          title: title,
+          amount: amount,
+          isIncome: isIncome,
+          categoryId: isIncome ? null : categoryId,
+          date: date,
+          note: note,
+          isReimbursable: isIncome ? false : isReimbursable,
+          createdAt: now.add(Duration(milliseconds: seq)),
+        ),
+      );
+    }
+
+    if (imported.isEmpty) {
+      throw const FormatException('No valid rows found in CSV file.');
+    }
+    return (transactions: imported, newCategories: newCats);
+  }
+
+  static DateTime? _tryParseDate(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty) return null;
+    final iso = DateTime.tryParse(s);
+    if (iso != null) return iso;
+    for (final pattern in ['MM/dd/yyyy', 'dd/MM/yyyy', 'yyyy/MM/dd', 'M/d/yyyy']) {
+      try {
+        return DateFormat(pattern).parseStrict(s);
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  static List<List<String>> _parseCsvRows(String input) {
+    final rows = <List<String>>[];
+    var row = <String>[];
+    final field = StringBuffer();
+    var inQuotes = false;
+    final src = input.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+
+    for (var i = 0; i < src.length; i++) {
+      final ch = src[i];
+      if (inQuotes) {
+        if (ch == '"') {
+          if (i + 1 < src.length && src[i + 1] == '"') {
+            field.write('"');
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          field.write(ch);
+        }
+      } else {
+        if (ch == '"') {
+          inQuotes = true;
+        } else if (ch == ',') {
+          row.add(field.toString());
+          field.clear();
+        } else if (ch == '\n') {
+          row.add(field.toString());
+          field.clear();
+          rows.add(row);
+          row = <String>[];
+        } else {
+          field.write(ch);
+        }
+      }
+    }
+    if (field.isNotEmpty || row.isNotEmpty) {
+      row.add(field.toString());
+      rows.add(row);
+    }
+    return rows;
   }
 
   static String toJson(
@@ -567,7 +742,7 @@ class PaceExportHelper {
   ) {
     return const JsonEncoder.withIndent('  ').convert({
       'app': 'Pace',
-      'version': 3,
+      'version': 4,
       'exportedAt': DateTime.now().toIso8601String(),
       'currencyCode': settings.currencyCode,
       'monthlyBudgetOverride': settings.monthlyBudgetOverride,
