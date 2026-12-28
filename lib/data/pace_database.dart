@@ -53,6 +53,12 @@ class SqflitePaceRepository implements PaceRepository {
   static const _kAutoBackup = 'pace_auto_backup_enabled';
   static const _kAutoBackupDir = 'pace_auto_backup_dir';
   static const _kLastAutoBackup = 'pace_last_auto_backup_at';
+  static const _kAutoCapture = 'pace_auto_capture_enabled';
+  static const _kTravelMode = 'pace_travel_mode_enabled';
+  static const _kTravelCurrency = 'pace_travel_currency_code';
+  static const _kTravelRate = 'pace_travel_exchange_rate';
+  static const _kPrivacyBlur = 'pace_privacy_blur_enabled';
+  static const _kShakeToBlur = 'pace_shake_to_blur_enabled';
 
   Future<void> _createRecurringTable(Database db) async {
     await db.execute('''
@@ -90,7 +96,7 @@ class SqflitePaceRepository implements PaceRepository {
     final dbPath = p.join(dir, 'pace_v1.db');
     _db = await openDatabase(
       dbPath,
-      version: 4,
+      version: 5,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE categories (
@@ -113,6 +119,9 @@ class SqflitePaceRepository implements PaceRepository {
             note TEXT NOT NULL DEFAULT '',
             receipt_path TEXT,
             is_reimbursable INTEGER NOT NULL DEFAULT 0,
+            splits_json TEXT,
+            original_currency TEXT,
+            original_amount REAL,
             created_at INTEGER NOT NULL
           )
         ''');
@@ -144,6 +153,21 @@ class SqflitePaceRepository implements PaceRepository {
           if (!hasReimb) {
             await db.execute(
                 'ALTER TABLE transactions ADD COLUMN is_reimbursable INTEGER NOT NULL DEFAULT 0');
+          }
+        }
+        if (oldVersion < 5) {
+          final cols = await db.rawQuery('PRAGMA table_info(transactions)');
+          if (!cols.any((c) => c['name'] == 'splits_json')) {
+            await db.execute(
+                'ALTER TABLE transactions ADD COLUMN splits_json TEXT');
+          }
+          if (!cols.any((c) => c['name'] == 'original_currency')) {
+            await db.execute(
+                'ALTER TABLE transactions ADD COLUMN original_currency TEXT');
+          }
+          if (!cols.any((c) => c['name'] == 'original_amount')) {
+            await db.execute(
+                'ALTER TABLE transactions ADD COLUMN original_amount REAL');
           }
         }
       },
@@ -209,6 +233,12 @@ class SqflitePaceRepository implements PaceRepository {
     final autoBackup = prefs.getBool(_kAutoBackup) ?? false;
     final autoBackupDir = prefs.getString(_kAutoBackupDir);
     final lastAutoBackupAt = prefs.getString(_kLastAutoBackup);
+    final autoCapture = prefs.getBool(_kAutoCapture) ?? false;
+    final travelMode = prefs.getBool(_kTravelMode) ?? false;
+    final travelCurrency = prefs.getString(_kTravelCurrency) ?? 'EUR';
+    final travelRate = prefs.getDouble(_kTravelRate) ?? 1.08;
+    final privacyBlur = prefs.getBool(_kPrivacyBlur) ?? false;
+    final shakeToBlur = prefs.getBool(_kShakeToBlur) ?? true;
 
     final mode = themeIndex >= 0 && themeIndex < ThemeMode.values.length
         ? ThemeMode.values[themeIndex]
@@ -230,6 +260,12 @@ class SqflitePaceRepository implements PaceRepository {
       autoBackupEnabled: autoBackup,
       autoBackupDir: autoBackupDir,
       lastAutoBackupAt: lastAutoBackupAt,
+      autoCaptureEnabled: autoCapture,
+      travelModeEnabled: travelMode,
+      travelCurrencyCode: travelCurrency,
+      travelExchangeRate: travelRate > 0 ? travelRate : 1.0,
+      privacyBlurEnabled: privacyBlur,
+      shakeToBlurEnabled: shakeToBlur,
     );
   }
 
@@ -390,6 +426,12 @@ class SqflitePaceRepository implements PaceRepository {
     } else {
       await prefs.remove(_kBudgetOverride);
     }
+    await prefs.setBool(_kAutoCapture, settings.autoCaptureEnabled);
+    await prefs.setBool(_kTravelMode, settings.travelModeEnabled);
+    await prefs.setString(_kTravelCurrency, settings.travelCurrencyCode);
+    await prefs.setDouble(_kTravelRate, settings.travelExchangeRate);
+    await prefs.setBool(_kPrivacyBlur, settings.privacyBlurEnabled);
+    await prefs.setBool(_kShakeToBlur, settings.shakeToBlurEnabled);
   }
 
   @override

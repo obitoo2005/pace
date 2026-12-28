@@ -15,8 +15,10 @@ import '../services/pace_platform.dart';
 import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
 import '../widgets/pace_widgets.dart';
+import 'auto_capture_screen.dart';
 import 'goals_screen.dart';
 import 'recurring_screen.dart';
+import 'splits_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.controller});
@@ -112,6 +114,40 @@ class SettingsScreen extends StatelessWidget {
                       ),
                     ),
                     Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.handshake_outlined,
+                      title: 'Splits & IOUs',
+                      trailing: controller.totalOwedToMe > 0.01
+                          ? controller.displayMoney(controller.totalOwedToMe)
+                          : 'Settled',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => SplitsScreen(controller: controller),
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.notifications_active_outlined,
+                      title: 'Auto-capture payments',
+                      trailing: s.autoCaptureEnabled ? 'On' : 'Off',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              AutoCaptureScreen(controller: controller),
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.flight_takeoff_rounded,
+                      title: 'Travel mode',
+                      trailing: s.travelModeEnabled
+                          ? '${s.travelCurrencyCode} · ${s.travelExchangeRate.toStringAsFixed(2)}'
+                          : 'Off',
+                      onTap: () => _editTravelMode(context),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
                     _SettingsToggleRow(
                       icon: Icons.trending_flat_rounded,
                       title: 'Roll over unused balance',
@@ -192,6 +228,16 @@ class SettingsScreen extends StatelessWidget {
                     ),
                     Divider(height: 1, indent: 56, color: c.divider),
                     _SettingsToggleRow(
+                      icon: Icons.visibility_off_outlined,
+                      title: 'Shake to hide amounts',
+                      subtitle: 'Instantly masks figures in public',
+                      value: s.shakeToBlurEnabled,
+                      onChanged: (v) => controller.updateSettings(
+                        s.copyWith(shakeToBlurEnabled: v),
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsToggleRow(
                       icon: Icons.notifications_none_rounded,
                       title: 'Budget alerts',
                       subtitle: 'Nudge at 85% and 100% of a category limit',
@@ -254,9 +300,16 @@ class SettingsScreen extends StatelessWidget {
                     Divider(height: 1, indent: 56, color: c.divider),
                     _SettingsRow(
                       icon: Icons.restore_rounded,
-                      title: 'Restore JSON backup',
-                      trailing: 'Import',
+                      title: 'Restore backup',
+                      trailing: 'JSON / .pace',
                       onTap: () => _importJsonBackup(context),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.lock_outline_rounded,
+                      title: 'Encrypted backup (.pace)',
+                      trailing: 'AES-256',
+                      onTap: () => _exportEncryptedBackup(context),
                     ),
                     Divider(height: 1, indent: 56, color: c.divider),
                     _SettingsToggleRow(
@@ -322,7 +375,7 @@ class SettingsScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     Text(
-                      'Pace · v1.3.0',
+                      'Pace · v1.4.0',
                       style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 4),
@@ -828,15 +881,205 @@ class SettingsScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _editTravelMode(BuildContext context) async {
+    final c = context.pace;
+    final t = Theme.of(context).textTheme;
+    final s = controller.settings;
+    var enabled = s.travelModeEnabled;
+    var selectedCode = s.travelCurrencyCode;
+    final rateCtrl = TextEditingController(
+      text: s.travelExchangeRate.toStringAsFixed(4).replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), ''),
+    );
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          backgroundColor: c.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          title: Text('Travel mode', style: t.headlineSmall),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text('Enable trip currency', style: t.bodyLarge)),
+                  Switch(
+                    value: enabled,
+                    onChanged: (v) => setD(() => enabled = v),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: selectedCode,
+                decoration: InputDecoration(
+                  labelText: 'Trip currency',
+                  filled: true,
+                  fillColor: c.surfaceSubtle,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+                items: CurrencyOption.all
+                    .map(
+                      (cur) => DropdownMenuItem(
+                        value: cur.code,
+                        child: Text('${cur.symbol} · ${cur.code}'),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setD(() => selectedCode = v);
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: rateCtrl,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: '1 $selectedCode = ? ${s.currencyCode}',
+                  filled: true,
+                  fillColor: c.surfaceSubtle,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text('Cancel', style: TextStyle(color: c.muted)),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: c.ink,
+                foregroundColor: c.background,
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (saved == true) {
+      final rate = double.tryParse(rateCtrl.text.trim()) ?? s.travelExchangeRate;
+      await controller.updateSettings(
+        s.copyWith(
+          travelModeEnabled: enabled,
+          travelCurrencyCode: selectedCode,
+          travelExchangeRate: rate > 0 ? rate : 1.0,
+        ),
+      );
+    }
+    rateCtrl.dispose();
+  }
+
+  Future<String?> _promptPassword(BuildContext context,
+      {required String title, required String actionLabel}) async {
+    final c = context.pace;
+    final t = Theme.of(context).textTheme;
+    final ctrl = TextEditingController();
+    final res = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: c.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: Text(title, style: t.headlineSmall),
+        content: TextField(
+          controller: ctrl,
+          obscureText: true,
+          autofocus: true,
+          decoration: InputDecoration(
+            labelText: 'Password',
+            filled: true,
+            fillColor: c.surfaceSubtle,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide.none,
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text('Cancel', style: TextStyle(color: c.muted)),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: c.ink,
+              foregroundColor: c.background,
+              shape: const StadiumBorder(),
+            ),
+            onPressed: () => Navigator.pop(ctx, ctrl.text),
+            child: Text(actionLabel),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    return (res != null && res.isNotEmpty) ? res : null;
+  }
+
+  Future<void> _exportEncryptedBackup(BuildContext context) async {
+    final password = await _promptPassword(
+      context,
+      title: 'Encrypt backup',
+      actionLabel: 'Encrypt & share',
+    );
+    if (password == null || !context.mounted) return;
+    try {
+      final encrypted =
+          await PacePlatform.encryptBackup(controller.exportJson(), password);
+      final dir = await getTemporaryDirectory();
+      final stamp = DateFormat('yyyy-MM-dd').format(controller.now);
+      final file = File('${dir.path}/pace_backup_$stamp.pace');
+      await file.writeAsString(encrypted);
+      HapticFeedback.mediumImpact();
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path)],
+          subject: 'Pace Encrypted Backup (.pace)',
+        ),
+      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not encrypt backup: $e')),
+        );
+      }
+    }
+  }
+
   Future<void> _importJsonBackup(BuildContext context) async {
     try {
       final file = await FilePicker.pickFile(
-        dialogTitle: 'Select Pace JSON backup',
+        dialogTitle: 'Select Pace backup (.json or .pace)',
         type: FileType.custom,
-        allowedExtensions: const ['json'],
+        allowedExtensions: const ['json', 'pace'],
       );
       if (file == null || file.path == null) return;
-      final raw = await File(file.path!).readAsString();
+      var raw = await File(file.path!).readAsString();
+      if (file.path!.toLowerCase().endsWith('.pace') ||
+          raw.contains('"pace-enc"')) {
+        if (!context.mounted) return;
+        final pw = await _promptPassword(
+          context,
+          title: 'Unlock .pace backup',
+          actionLabel: 'Decrypt',
+        );
+        if (pw == null) return;
+        raw = await PacePlatform.decryptBackup(raw, pw);
+      }
       final backup = PaceExportHelper.parseJsonBackup(raw);
       if (!context.mounted) return;
       final c = context.pace;

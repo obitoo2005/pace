@@ -8,9 +8,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/models.dart';
 import '../services/pace_backup_service.dart';
+import '../services/pace_parsers.dart';
+import '../services/pace_platform.dart';
 import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
 import '../widgets/pace_widgets.dart';
+import 'quick_add_sheet.dart';
 
 Future<void> showAddExpenseSheet(
   BuildContext context, {
@@ -18,6 +21,7 @@ Future<void> showAddExpenseSheet(
   TransactionItem? editing,
   String? presetCategoryId,
   DateTime? presetDate,
+  String? initialReceiptPath,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -30,6 +34,7 @@ Future<void> showAddExpenseSheet(
       editing: editing,
       presetCategoryId: presetCategoryId,
       presetDate: presetDate,
+      initialReceiptPath: initialReceiptPath,
     ),
   );
 }
@@ -40,12 +45,14 @@ class _AddExpenseSheet extends StatefulWidget {
     this.editing,
     this.presetCategoryId,
     this.presetDate,
+    this.initialReceiptPath,
   });
 
   final PaceController controller;
   final TransactionItem? editing;
   final String? presetCategoryId;
   final DateTime? presetDate;
+  final String? initialReceiptPath;
 
   @override
   State<_AddExpenseSheet> createState() => _AddExpenseSheetState();
@@ -58,6 +65,9 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
   late DateTime _date;
   String? _receiptPath;
   bool _isReimbursable = false;
+  List<ExpenseSplit> _splits = [];
+  bool _useTravelCurrency = false;
+  bool _scanningOcr = false;
   late TextEditingController _noteCtrl;
   bool _showNoteField = false;
   bool _cursorOn = true;
@@ -68,28 +78,46 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
     super.initState();
     final e = widget.editing;
     final cats = widget.controller.categories;
+    final s = widget.controller.settings;
     _isIncome = e?.isIncome ?? false;
-    _rawAmount = e != null
-        ? (e.amount == e.amount.roundToDouble()
-            ? e.amount.toStringAsFixed(0)
-            : e.amount.toStringAsFixed(2))
+    _useTravelCurrency = e != null
+        ? (e.originalCurrency != null &&
+            e.originalAmount != null &&
+            e.originalCurrency != s.currencyCode)
+        : s.travelModeEnabled;
+    final initAmt = (_useTravelCurrency && e?.originalAmount != null)
+        ? e!.originalAmount!
+        : e?.amount;
+    _rawAmount = initAmt != null
+        ? (initAmt == initAmt.roundToDouble()
+            ? initAmt.toStringAsFixed(0)
+            : initAmt.toStringAsFixed(2))
         : '';
     _categoryId = e?.categoryId ??
         widget.presetCategoryId ??
         (cats.isNotEmpty ? cats.first.id : null);
     _date = e?.date ?? widget.presetDate ?? widget.controller.now;
-    _receiptPath = e?.receiptPath;
+    _receiptPath = e?.receiptPath ?? widget.initialReceiptPath;
     _isReimbursable = e?.isReimbursable ?? false;
+    _splits = e?.splits ?? [];
     final initialNote = e?.title ?? '';
     _noteCtrl = TextEditingController(
       text: e != null
-          ? (e.note.isNotEmpty ? e.note : (e.title == _catName(e.categoryId) ? '' : initialNote))
+          ? (e.note.isNotEmpty
+              ? e.note
+              : (e.title == _catName(e.categoryId) ? '' : initialNote))
           : '',
     );
     _showNoteField = _noteCtrl.text.isNotEmpty;
     _blink = Timer.periodic(const Duration(milliseconds: 560), (_) {
       if (mounted) setState(() => _cursorOn = !_cursorOn);
     });
+
+    if (widget.initialReceiptPath != null && e == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scanReceiptOcr(widget.initialReceiptPath!, autoFill: true);
+      });
+    }
   }
 
   String _catName(String? id) =>
@@ -102,7 +130,23 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
     super.dispose();
   }
 
-  double get _parsedAmount => double.tryParse(_rawAmount) ?? 0.0;
+  bool get _hasMathOp => MathExpressionEvaluator.hasOperator(_rawAmount);
+
+  double get _parsedAmount {
+    if (_hasMathOp) {
+      return (MathExpressionEvaluator.evaluate(_rawAmount) ?? 0.0)
+          .clamp(0.0, 99999999.0);
+    }
+    return double.tryParse(_rawAmount) ?? 0.0;
+  }
+
+  CurrencyOption get _activeCurrency {
+    final s = widget.controller.settings;
+    if (_useTravelCurrency && s.travelModeEnabled) {
+      return s.travelCurrency;
+    }
+    return widget.controller.currency;
+  }
 
   void _onKey(String key) {
     HapticFeedback.selectionClick();
@@ -113,18 +157,36 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
         }
         return;
       }
-      if (key == '.') {
-        if (_rawAmount.contains('.')) return;
-        _rawAmount = _rawAmount.isEmpty ? '0.' : '$_rawAmount.';
+      if (key == '=') {
+        final v = MathExpressionEvaluator.evaluate(_rawAmount);
+        if (v != null && v >= 0) {
+          _rawAmount = MathExpressionEvaluator.formatResult(v);
+        }
         return;
       }
-      // Limit length and decimal places cleanly
-      if (_rawAmount.contains('.')) {
-        final parts = _rawAmount.split('.');
+      if (const ['+', '-', '×', '÷'].contains(key)) {
+        if (_rawAmount.isEmpty) return;
+        if (RegExp(r'[+\-×÷]$').hasMatch(_rawAmount)) {
+          _rawAmount = _rawAmount.substring(0, _rawAmount.length - 1) + key;
+        } else {
+          _rawAmount += key;
+        }
+        return;
+      }
+      if (key == '.') {
+        final lastSeg = _rawAmount.split(RegExp(r'[+\-×÷]')).last;
+        if (lastSeg.contains('.')) return;
+        _rawAmount = lastSeg.isEmpty ? '${_rawAmount}0.' : '$_rawAmount.';
+        return;
+      }
+      final lastSeg = _rawAmount.split(RegExp(r'[+\-×÷]')).last;
+      if (lastSeg.contains('.')) {
+        final parts = lastSeg.split('.');
         if (parts[1].length >= 2) return;
       } else {
-        if (_rawAmount.length >= 7) return;
+        if (lastSeg.length >= 7) return;
       }
+      if (_rawAmount.length >= 28) return;
       if (_rawAmount == '0' && key != '.') {
         _rawAmount = key;
       } else {
@@ -165,12 +227,19 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
   }
 
   Future<void> _save() async {
-    final amt = _parsedAmount;
-    if (amt <= 0) {
+    final enteredAmt = _parsedAmount;
+    if (enteredAmt <= 0) {
       HapticFeedback.heavyImpact();
       return;
     }
     HapticFeedback.mediumImpact();
+    final s = widget.controller.settings;
+    final usingTravel = _useTravelCurrency &&
+        s.travelModeEnabled &&
+        s.travelCurrencyCode != s.currencyCode;
+    final homeAmt =
+        usingTravel ? enteredAmt * s.travelExchangeRate : enteredAmt;
+
     final note = _noteCtrl.text.trim();
     final fallbackTitle = _isIncome
         ? 'Income'
@@ -180,17 +249,19 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
       id: widget.editing?.id ??
           'tx_${DateTime.now().microsecondsSinceEpoch}',
       title: title,
-      amount: amt,
+      amount: homeAmt,
       isIncome: _isIncome,
       categoryId: _isIncome ? null : _categoryId,
       date: _date,
       note: note,
       receiptPath: _receiptPath,
-      isReimbursable: _isIncome ? false : _isReimbursable,
+      isReimbursable: _isIncome ? false : (_isReimbursable || _splits.any((sp) => !sp.settled)),
+      splits: _isIncome ? const [] : _splits,
+      originalCurrency: usingTravel ? s.travelCurrencyCode : null,
+      originalAmount: usingTravel ? enteredAmt : null,
       createdAt: widget.editing?.createdAt ?? DateTime.now(),
     );
     await widget.controller.saveTransaction(item);
-    // Keep user on the month they just logged into if different.
     if (widget.editing == null) {
       widget.controller.setMonth(DateTime(_date.year, _date.month, 1));
     }
@@ -220,8 +291,10 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
           children: [
             const SizedBox(height: 10),
             ListTile(
-              leading: Icon(Icons.photo_camera_outlined, color: c.ink),
-              title: Text('Take photo', style: t.bodyLarge),
+              leading: Icon(Icons.document_scanner_outlined, color: c.sage),
+              title: Text('Scan receipt (camera)', style: t.bodyLarge),
+              subtitle: Text('Offline auto-fill total, merchant & date',
+                  style: t.bodySmall),
               onTap: () => Navigator.pop(ctx, ImageSource.camera),
             ),
             ListTile(
@@ -240,13 +313,16 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
       final picked = await picker.pickImage(
         source: source,
         maxWidth: 1600,
-        imageQuality: 80,
+        imageQuality: 85,
       );
       if (picked == null) return;
       final saved = await PaceLocalFiles.persistReceiptImage(picked.path);
       if (saved != null && mounted) {
         HapticFeedback.selectionClick();
         setState(() => _receiptPath = saved);
+        if (_rawAmount.isEmpty) {
+          await _scanReceiptOcr(saved, autoFill: true);
+        }
       }
     } catch (_) {
       if (mounted) {
@@ -255,6 +331,184 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
         );
       }
     }
+  }
+
+  Future<void> _scanReceiptOcr(String path, {bool autoFill = false}) async {
+    if (_scanningOcr) return;
+    setState(() => _scanningOcr = true);
+    try {
+      final rawText = await PacePlatform.extractReceiptText(path);
+      if (!mounted) return;
+      if (rawText.trim().isEmpty) {
+        if (!autoFill) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('No readable text found on receipt')),
+          );
+        }
+        return;
+      }
+      final parsed = ReceiptParser.parse(
+        rawText,
+        categories: widget.controller.categories,
+        history: widget.controller.transactions,
+      );
+      setState(() {
+        if (parsed.amount != null && parsed.amount! > 0) {
+          _rawAmount = MathExpressionEvaluator.formatResult(parsed.amount!);
+        }
+        if (parsed.title != null &&
+            parsed.title!.isNotEmpty &&
+            _noteCtrl.text.trim().isEmpty) {
+          _noteCtrl.text = parsed.title!;
+          _showNoteField = true;
+        }
+        if (parsed.date != null) {
+          _date = parsed.date!;
+        }
+        if (parsed.categoryId != null) {
+          _categoryId = parsed.categoryId;
+        }
+      });
+      HapticFeedback.mediumImpact();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Receipt scanned offline — please review')),
+      );
+    } finally {
+      if (mounted) setState(() => _scanningOcr = false);
+    }
+  }
+
+  Future<void> _editSplits() async {
+    final total = _parsedAmount;
+    if (total <= 0) {
+      setState(() => _isReimbursable = !_isReimbursable);
+      return;
+    }
+    final c = context.pace;
+    final t = Theme.of(context).textTheme;
+    final namesCtrl = TextEditingController(
+      text: _splits.map((s) => s.name).join(', '),
+    );
+    var peopleCount = _splits.isNotEmpty ? _splits.length + 1 : 2;
+    var mode = _splits.isNotEmpty ? 1 : 0; // 0 = just pending, 1 = split evenly
+
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          backgroundColor: c.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          title: Text('Pending / Split', style: t.headlineSmall),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              PaceSegmentedToggle(
+                options: const ['Pending', 'Split bill'],
+                compact: true,
+                selectedIndex: mode,
+                onChanged: (idx) => setD(() => mode = idx),
+              ),
+              const SizedBox(height: 14),
+              if (mode == 0)
+                Text(
+                  'Excludes this expense from your safe-to-spend until reimbursed.',
+                  style: t.bodySmall,
+                )
+              else ...[
+                Text(
+                  'Split ${widget.controller.formatMoney(total)} with how many people (including you)?',
+                  style: t.bodySmall,
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    IconButton.filledTonal(
+                      onPressed: peopleCount > 2
+                          ? () => setD(() => peopleCount--)
+                          : null,
+                      icon: const Icon(Icons.remove_rounded),
+                    ),
+                    Expanded(
+                      child: Center(
+                        child: Text(
+                          '$peopleCount people · ${widget.controller.formatMoney(total / peopleCount)} each',
+                          style: PaceTheme.tabular(t.titleSmall!),
+                        ),
+                      ),
+                    ),
+                    IconButton.filledTonal(
+                      onPressed: peopleCount < 12
+                          ? () => setD(() => peopleCount++)
+                          : null,
+                      icon: const Icon(Icons.add_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: namesCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Names (optional, comma-separated)',
+                    hintText: 'Sam, Maya',
+                    filled: true,
+                    fillColor: c.surfaceSubtle,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, 'clear'),
+              child: Text('Clear', style: TextStyle(color: c.muted)),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: c.ink,
+                foregroundColor: c.background,
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () => Navigator.pop(ctx, mode == 0 ? 'pending' : 'split'),
+              child: const Text('Apply'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (result == 'clear') {
+      setState(() {
+        _isReimbursable = false;
+        _splits = [];
+      });
+    } else if (result == 'pending') {
+      setState(() {
+        _isReimbursable = true;
+        _splits = [];
+      });
+    } else if (result == 'split') {
+      final rawNames = namesCtrl.text
+          .split(',')
+          .map((n) => n.trim())
+          .where((n) => n.isNotEmpty)
+          .toList();
+      final share = total / peopleCount;
+      final othersCount = peopleCount - 1;
+      final nextSplits = List.generate(othersCount, (i) {
+        final name = i < rawNames.length ? rawNames[i] : 'Friend ${i + 1}';
+        return ExpenseSplit(name: name, amount: share);
+      });
+      setState(() {
+        _isReimbursable = true;
+        _splits = nextSplits;
+      });
+    }
+    namesCtrl.dispose();
   }
 
   void _previewReceipt() {
@@ -278,6 +532,18 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                     style: TextStyle(color: Colors.white),
                   ),
                 ),
+              ),
+            ),
+            Positioned(
+              top: 8,
+              left: 8,
+              child: FilledButton.tonalIcon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _scanReceiptOcr(path);
+                },
+                icon: const Icon(Icons.document_scanner_outlined, size: 16),
+                label: const Text('Scan OCR'),
               ),
             ),
             Positioned(
@@ -313,7 +579,8 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
   Widget build(BuildContext context) {
     final c = context.pace;
     final t = Theme.of(context).textTheme;
-    final cur = widget.controller.currency;
+    final s = widget.controller.settings;
+    final cur = _activeCurrency;
     final sep = cur.spaceAfter ? ' ' : '';
     final displayAmount = _rawAmount.isEmpty ? '0' : _rawAmount;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
@@ -324,9 +591,11 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
     final presets = widget.editing == null && !_isIncome && !isCompactH
         ? widget.controller.frequentPresets
         : const <QuickPreset>[];
+    final showTravelToggle = s.travelModeEnabled && s.travelCurrencyCode != s.currencyCode;
+    final mathEval = _hasMathOp ? MathExpressionEvaluator.evaluate(_rawAmount) : null;
 
     return Padding(
-      padding: EdgeInsets.only(top: isCompactH ? 28 : 48, bottom: bottomInset),
+      padding: EdgeInsets.only(top: isCompactH ? 24 : 42, bottom: bottomInset),
       child: Container(
         decoration: BoxDecoration(
           color: c.surface,
@@ -345,14 +614,33 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
 
-            // Top row: Toggle (+ delete icon if editing)
+            // Top row: Quick voice/text | Expense/Income | Delete
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
                 children: [
-                  const SizedBox(width: 40),
+                  SizedBox(
+                    width: 40,
+                    child: widget.editing == null
+                        ? IconButton(
+                            tooltip: 'Quick voice/text add',
+                            onPressed: () {
+                              Navigator.pop(context);
+                              showQuickAddSheet(
+                                context,
+                                controller: widget.controller,
+                              );
+                            },
+                            icon: Icon(
+                              Icons.mic_none_rounded,
+                              color: c.muted,
+                              size: 21,
+                            ),
+                          )
+                        : null,
+                  ),
                   Expanded(
                     child: Center(
                       child: FittedBox(
@@ -384,9 +672,9 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
               ),
             ),
 
-            // Quick-add learned presets (one-tap fill on new expenses)
+            // Quick-add learned presets
             if (presets.isNotEmpty) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               SizedBox(
                 height: 30,
                 child: ListView.separated(
@@ -426,50 +714,96 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
               ),
             ],
 
-            // Giant serene centered amount
+            // Giant serene centered amount (+ live math preview + travel currency chip)
             Flexible(
               child: Padding(
                 padding: EdgeInsets.symmetric(
-                  vertical: isCompactH ? 18 : 26,
+                  vertical: isCompactH ? 12 : 20,
                   horizontal: 24,
                 ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text(
+                            '${cur.symbol}$sep$displayAmount',
+                            maxLines: 1,
+                            style: PaceTheme.tabular(
+                              TextStyle(
+                                fontFamily: PaceTheme.fontFamily,
+                                fontSize: _hasMathOp ? 36 : 48,
+                                fontWeight: FontWeight.w500,
+                                letterSpacing: -1.6,
+                                color: _rawAmount.isEmpty
+                                    ? c.muted.withValues(alpha: 0.45)
+                                    : (_isIncome ? c.sage : c.ink),
+                              ),
+                            ),
+                          ),
+                          AnimatedOpacity(
+                            opacity: _cursorOn ? 0.65 : 0.0,
+                            duration: const Duration(milliseconds: 120),
+                            child: Container(
+                              width: 2,
+                              height: 32,
+                              margin: const EdgeInsets.only(left: 4),
+                              decoration: BoxDecoration(
+                                color: _isIncome ? c.sage : c.ink,
+                                borderRadius: BorderRadius.circular(1),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_hasMathOp && mathEval != null) ...[
+                      const SizedBox(height: 2),
                       Text(
-                        '${cur.symbol}$sep$displayAmount',
-                        maxLines: 1,
+                        '= ${widget.controller.formatMoney(mathEval, overrideCurrencyCode: cur.code)}',
                         style: PaceTheme.tabular(
-                          TextStyle(
-                            fontFamily: PaceTheme.fontFamily,
-                            fontSize: 48,
-                            fontWeight: FontWeight.w500,
-                            letterSpacing: -1.8,
-                            color: _rawAmount.isEmpty
-                                ? c.muted.withValues(alpha: 0.45)
-                                : (_isIncome ? c.sage : c.ink),
+                          t.bodySmall!.copyWith(
+                            color: c.sage,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
-                      AnimatedOpacity(
-                        opacity: _cursorOn ? 0.65 : 0.0,
-                        duration: const Duration(milliseconds: 120),
+                    ] else if (showTravelToggle) ...[
+                      const SizedBox(height: 6),
+                      GestureDetector(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(
+                              () => _useTravelCurrency = !_useTravelCurrency);
+                        },
                         child: Container(
-                          width: 2,
-                          height: 36,
-                          margin: const EdgeInsets.only(left: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
-                            color: _isIncome ? c.sage : c.ink,
-                            borderRadius: BorderRadius.circular(1),
+                            color: c.sageMist,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            _useTravelCurrency
+                                ? '${s.travelCurrencyCode} → ${widget.controller.formatMoney(_parsedAmount * s.travelExchangeRate)}'
+                                : 'Tap to log in ${s.travelCurrencyCode}',
+                            style: t.bodySmall?.copyWith(
+                              fontSize: 11,
+                              color: c.sage,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ),
                     ],
-                  ),
+                  ],
                 ),
               ),
             ),
@@ -534,9 +868,9 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                 ),
               ),
 
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
 
-            // Note · Date minimal line
+            // Note · Date · Receipt · Split line
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: _showNoteField
@@ -545,7 +879,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                         Expanded(
                           child: TextField(
                             controller: _noteCtrl,
-                            autofocus: true,
+                            autofocus: false,
                             textCapitalization: TextCapitalization.sentences,
                             textInputAction: TextInputAction.done,
                             style: t.bodyMedium,
@@ -558,10 +892,19 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                               contentPadding:
                                   const EdgeInsets.symmetric(vertical: 8),
                             ),
-                            onSubmitted: (_) =>
-                                setState(() => _showNoteField = _noteCtrl.text.trim().isNotEmpty),
+                            onSubmitted: (_) => setState(() => _showNoteField =
+                                _noteCtrl.text.trim().isNotEmpty),
                           ),
                         ),
+                        if (_scanningOcr)
+                          const Padding(
+                            padding: EdgeInsets.only(right: 6),
+                            child: SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
                         TextButton(
                           onPressed: _pickDate,
                           child: Text(
@@ -648,13 +991,13 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
-                                    Icons.photo_camera_outlined,
+                                    Icons.document_scanner_outlined,
                                     size: 15,
                                     color: c.muted,
                                   ),
                                   const SizedBox(width: 4),
                                   Text(
-                                    'Receipt',
+                                    _scanningOcr ? 'Scanning...' : 'Receipt',
                                     style: t.bodyMedium?.copyWith(
                                       color: c.muted,
                                       fontWeight: FontWeight.w500,
@@ -671,11 +1014,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                                   Text('·', style: TextStyle(color: c.muted)),
                             ),
                             GestureDetector(
-                              onTap: () {
-                                HapticFeedback.selectionClick();
-                                setState(
-                                    () => _isReimbursable = !_isReimbursable);
-                              },
+                              onTap: _editSplits,
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
@@ -689,7 +1028,9 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                                   ),
                                   const SizedBox(width: 4),
                                   Text(
-                                    _isReimbursable ? 'Pending' : 'Split',
+                                    _splits.isNotEmpty
+                                        ? 'Split (${_splits.length + 1})'
+                                        : (_isReimbursable ? 'Pending' : 'Split'),
                                     style: t.bodyMedium?.copyWith(
                                       color:
                                           _isReimbursable ? c.amber : c.muted,
@@ -707,10 +1048,46 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                     ),
             ),
 
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
-            // Hide numeric pad while typing text note so keyboard fits neatly
+            // Inline math operator strip + numeric keypad
             if (bottomInset < 40) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+                child: Row(
+                  children: ['+', '-', '×', '÷', '='].map((op) {
+                    final activeOp = op == '=' && _hasMathOp;
+                    return Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => _onKey(op),
+                          child: Container(
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: activeOp ? c.sageMist : c.surfaceSubtle,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Center(
+                              child: Text(
+                                op,
+                                style: TextStyle(
+                                  fontFamily: PaceTheme.fontFamily,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: activeOp ? c.sage : c.muted,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+              const SizedBox(height: 6),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 18),
                 child: Column(
@@ -718,23 +1095,23 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                     _KeypadRow(
                         keys: const ['1', '2', '3'],
                         onKey: _onKey,
-                        height: isCompactH ? 48 : 54),
+                        height: isCompactH ? 44 : 50),
                     _KeypadRow(
                         keys: const ['4', '5', '6'],
                         onKey: _onKey,
-                        height: isCompactH ? 48 : 54),
+                        height: isCompactH ? 44 : 50),
                     _KeypadRow(
                         keys: const ['7', '8', '9'],
                         onKey: _onKey,
-                        height: isCompactH ? 48 : 54),
+                        height: isCompactH ? 44 : 50),
                     _KeypadRow(
                         keys: const ['.', '0', 'back'],
                         onKey: _onKey,
-                        height: isCompactH ? 48 : 54),
+                        height: isCompactH ? 44 : 50),
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
             ],
 
             // Save button
@@ -743,11 +1120,11 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                 22,
                 0,
                 22,
-                bottomInset > 0 ? 12 : (bottomSafe > 0 ? bottomSafe + 10 : 20),
+                bottomInset > 0 ? 12 : (bottomSafe > 0 ? bottomSafe + 10 : 18),
               ),
               child: SizedBox(
                 width: double.infinity,
-                height: 54,
+                height: 52,
                 child: FilledButton(
                   onPressed: _parsedAmount > 0 ? _save : null,
                   style: FilledButton.styleFrom(
@@ -780,7 +1157,7 @@ class _KeypadRow extends StatelessWidget {
   const _KeypadRow({
     required this.keys,
     required this.onKey,
-    this.height = 54,
+    this.height = 50,
   });
 
   final List<String> keys;

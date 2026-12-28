@@ -459,7 +459,9 @@ class _LogScreenState extends State<LogScreen> {
                                                                       999),
                                                         ),
                                                         child: Text(
-                                                          'Pending',
+                                                          item.splits.isNotEmpty
+                                                              ? 'Split (${item.splits.length + 1})'
+                                                              : 'Pending',
                                                           style: TextStyle(
                                                             fontFamily: PaceTheme
                                                                 .fontFamily,
@@ -488,23 +490,47 @@ class _LogScreenState extends State<LogScreen> {
                                                 ),
                                               ),
                                               const SizedBox(width: 12),
-                                              Text(
-                                                item.isIncome
-                                                    ? '+${widget.controller.formatMoney(item.amount)}'
-                                                    : widget.controller
-                                                        .formatMoney(
-                                                            item.amount),
-                                                style: PaceTheme.tabular(
-                                                  TextStyle(
-                                                    fontFamily:
-                                                        PaceTheme.fontFamily,
-                                                    fontSize: 14.5,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: item.isIncome
-                                                        ? c.sage
-                                                        : c.ink,
+                                              Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.end,
+                                                children: [
+                                                  Text(
+                                                    item.isIncome
+                                                        ? '+${widget.controller.displayMoney(item.amount)}'
+                                                        : widget.controller
+                                                            .displayMoney(
+                                                                item.amount),
+                                                    style: PaceTheme.tabular(
+                                                      TextStyle(
+                                                        fontFamily:
+                                                            PaceTheme.fontFamily,
+                                                        fontSize: 14.5,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: item.isIncome
+                                                            ? c.sage
+                                                            : c.ink,
+                                                      ),
+                                                    ),
                                                   ),
-                                                ),
+                                                  if (item.originalCurrency !=
+                                                          null &&
+                                                      item.originalAmount !=
+                                                          null)
+                                                    Text(
+                                                      widget.controller
+                                                          .displayMoney(
+                                                        item.originalAmount!,
+                                                        overrideCurrencyCode:
+                                                            item.originalCurrency,
+                                                      ),
+                                                      style: PaceTheme.tabular(
+                                                        t.bodySmall!.copyWith(
+                                                          fontSize: 10.5,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                ],
                                               ),
                                             ],
                                           ),

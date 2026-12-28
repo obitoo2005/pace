@@ -3,11 +3,13 @@ import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/add_expense_sheet.dart';
+import 'screens/auto_capture_screen.dart';
 import 'screens/budgets_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/lock_screen.dart';
 import 'screens/log_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/quick_add_sheet.dart';
 import 'screens/settings_screen.dart';
 import 'screens/summary_screen.dart';
 import 'services/pace_platform.dart';
@@ -62,11 +64,15 @@ class _PaceAppState extends State<PaceApp> with WidgetsBindingObserver {
         _unlocked = false;
         _authError = null;
       });
-    } else if (state == AppLifecycleState.resumed &&
-        widget.controller.settings.biometricLockEnabled &&
-        !_unlocked &&
-        !_authBusy) {
-      _authenticate();
+    } else if (state == AppLifecycleState.resumed) {
+      if (widget.controller.androidSdkInt > 0) {
+        widget.controller.syncPlatformQueues();
+      }
+      if (widget.controller.settings.biometricLockEnabled &&
+          !_unlocked &&
+          !_authBusy) {
+        _authenticate();
+      }
     }
   }
 
@@ -175,7 +181,15 @@ class _PaceShellState extends State<PaceShell> {
   @override
   void initState() {
     super.initState();
-    PacePlatform.setActionHandler(_handlePlatformAction);
+    PacePlatform.setHandlers(
+      onAction: _handlePlatformAction,
+      onShake: () {
+        if (widget.controller.settings.shakeToBlurEnabled && mounted) {
+          HapticFeedback.selectionClick();
+          widget.controller.togglePrivacyBlur();
+        }
+      },
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final action = await PacePlatform.consumeLaunchAction();
       if (action != null && mounted) _handlePlatformAction(action);
@@ -184,20 +198,52 @@ class _PaceShellState extends State<PaceShell> {
 
   @override
   void dispose() {
-    PacePlatform.setActionHandler(null);
+    PacePlatform.setHandlers(onAction: null, onShake: null);
     super.dispose();
   }
 
-  void _handlePlatformAction(String action) {
-    if (action == 'add_expense' && !_sheetOpen && mounted) {
-      setState(() => _tab = 0);
-      _openAddExpense();
+  void _handlePlatformAction(PacePlatformAction action) {
+    if (!mounted) return;
+    switch (action.action) {
+      case 'add_expense':
+        if (!_sheetOpen) {
+          setState(() => _tab = 0);
+          _openAddExpense();
+        }
+      case 'shared_receipt':
+        if (!_sheetOpen && action.payload != null) {
+          _openAddExpense(initialReceiptPath: action.payload);
+        }
+      case 'shared_text':
+        if (!_sheetOpen && action.payload != null) {
+          _openQuickAdd(initialText: action.payload);
+        }
+      case 'open_captures':
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => AutoCaptureScreen(controller: widget.controller),
+          ),
+        );
     }
   }
 
-  Future<void> _openAddExpense() async {
+  Future<void> _openAddExpense({String? initialReceiptPath}) async {
     _sheetOpen = true;
-    await showAddExpenseSheet(context, controller: widget.controller);
+    await showAddExpenseSheet(
+      context,
+      controller: widget.controller,
+      initialReceiptPath: initialReceiptPath,
+    );
+    _sheetOpen = false;
+  }
+
+  Future<void> _openQuickAdd({String? initialText}) async {
+    _sheetOpen = true;
+    await showQuickAddSheet(
+      context,
+      controller: widget.controller,
+      initialText: initialText,
+    );
     _sheetOpen = false;
   }
 
@@ -250,9 +296,29 @@ class _PaceShellState extends State<PaceShell> {
           child: screens[_tab],
         ),
       ),
+      floatingActionButton: GestureDetector(
+        onLongPress: () {
+          HapticFeedback.heavyImpact();
+          _openQuickAdd();
+        },
+        child: FloatingActionButton(
+          onPressed: () {
+            HapticFeedback.mediumImpact();
+            _openAddExpense();
+          },
+          tooltip: 'Add expense (hold for quick add)',
+          elevation: c.isDark ? 0 : 2,
+          highlightElevation: 4,
+          backgroundColor: c.isDark ? c.sage : c.ink,
+          foregroundColor: c.isDark ? const Color(0xFF141715) : c.background,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: const Icon(Icons.add_rounded, size: 28),
+        ),
+      ),
       bottomNavigationBar: PaceBottomBar(
         currentIndex: _tab,
-        onAdd: _openAddExpense,
         onTap: (index) {
           setState(() {
             if (index == 2 && _tab != 2) {

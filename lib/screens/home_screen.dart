@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
 import '../widgets/pace_widgets.dart';
+import 'auto_capture_screen.dart';
+import 'splits_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
@@ -47,10 +49,14 @@ class HomeScreen extends StatelessWidget {
 
     final daysLeft = controller.daysLeftInSelectedMonth;
     final dailyText = controller.isPastMonth
-        ? '${controller.formatMoney(controller.monthSpent)} of ${controller.formatMoney(controller.monthBudget)} spent'
+        ? '${controller.displayMoney(controller.monthSpent)} of ${controller.displayMoney(controller.monthBudget)} spent'
         : isOver
-            ? '${controller.formatMoney(remaining.abs())} over budget · $daysLeft days left'
-            : '${controller.formatMoney(controller.dailySafeToSpend)} / day · $daysLeft ${daysLeft == 1 ? 'day' : 'days'} left';
+            ? '${controller.displayMoney(remaining.abs())} over budget · $daysLeft days left'
+            : '${controller.displayMoney(controller.dailySafeToSpend)} / day · $daysLeft ${daysLeft == 1 ? 'day' : 'days'} left';
+    final forecast = controller.isPastMonth
+        ? null
+        : controller.forecastForMonth(controller.selectedMonth);
+    final pendingCaptures = controller.pendingCaptures;
 
     final topCategories = controller.homeTopCategories;
     final recent = controller
@@ -90,46 +96,72 @@ class HomeScreen extends StatelessWidget {
                     // Header
                     Row(
                       children: [
-                        GestureDetector(
-                          onTap: () => _showMonthPicker(context),
-                          behavior: HitTestBehavior.opaque,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: GestureDetector(
+                              onTap: () => _showMonthPicker(context),
+                              behavior: HitTestBehavior.opaque,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 4),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    AnimatedSwitcher(
-                                      duration:
-                                          const Duration(milliseconds: 220),
-                                      child: Text(
-                                        headerTitle,
-                                        key: ValueKey(headerTitle),
-                                        style: t.headlineMedium,
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerLeft,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          AnimatedSwitcher(
+                                            duration:
+                                                const Duration(milliseconds: 220),
+                                            child: Text(
+                                              headerTitle,
+                                              key: ValueKey(headerTitle),
+                                              style: t.headlineMedium,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Icon(
+                                            Icons.keyboard_arrow_down_rounded,
+                                            size: 24,
+                                            color: c.muted,
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      Icons.keyboard_arrow_down_rounded,
-                                      size: 24,
-                                      color: c.muted,
-                                    ),
+                                    if (controller.settings.monthStartDay > 1)
+                                      Text(
+                                        controller.formatPeriodRange(
+                                            controller.selectedMonth),
+                                        style: t.bodySmall?.copyWith(fontSize: 11.5),
+                                      ),
                                   ],
                                 ),
-                                if (controller.settings.monthStartDay > 1)
-                                  Text(
-                                    controller.formatPeriodRange(
-                                        controller.selectedMonth),
-                                    style: t.bodySmall?.copyWith(fontSize: 11.5),
-                                  ),
-                              ],
+                              ),
                             ),
                           ),
                         ),
-                        const Spacer(),
                         IconButton(
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            controller.togglePrivacyBlur();
+                          },
+                          icon: Icon(
+                            controller.settings.privacyBlurEnabled
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            color: controller.settings.privacyBlurEnabled
+                                ? c.sage
+                                : c.muted,
+                            size: 21,
+                          ),
+                          tooltip: 'Hide amounts',
+                        ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
                           onPressed: () {
                             HapticFeedback.selectionClick();
                             onOpenSettings();
@@ -174,7 +206,7 @@ class HomeScreen extends StatelessWidget {
                                       '${remaining.toStringAsFixed(0)}-$isOver-${controller.currency.code}'),
                                   fit: BoxFit.scaleDown,
                                   child: Text(
-                                    controller.formatMoney(remaining.abs()),
+                                    controller.displayMoney(remaining.abs()),
                                     maxLines: 1,
                                     style: t.displayLarge?.copyWith(
                                       color: isOver ? c.danger : c.ink,
@@ -196,7 +228,7 @@ class HomeScreen extends StatelessWidget {
                                 FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: Text(
-                                    '+${controller.formatMoney(rollover)} rolled over',
+                                    '+${controller.displayMoney(rollover)} rolled over',
                                     style: t.bodySmall?.copyWith(
                                       fontSize: 11,
                                       color: c.sage,
@@ -241,15 +273,66 @@ class HomeScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (controller.monthPendingReimbursable > 0.01) ...[
+                    if (forecast != null &&
+                        (forecast.upcomingRecurring > 0.01 ||
+                            controller.monthSpent > 0.01)) ...[
                       const SizedBox(height: 8),
                       Center(
                         child: Text(
-                          '${controller.formatMoney(controller.monthPendingReimbursable)} pending reimbursement',
+                          _forecastCaption(forecast),
+                          textAlign: TextAlign.center,
                           style: t.bodySmall?.copyWith(
                             fontSize: 11.5,
-                            color: c.amber,
+                            color: forecast.projectedMonthEndBalance < -0.004
+                                ? c.danger
+                                : c.muted,
                             fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (controller.totalOwedToMe > 0.01) ...[
+                      const SizedBox(height: 6),
+                      Center(
+                        child: GestureDetector(
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  SplitsScreen(controller: controller),
+                            ),
+                          ),
+                          child: Text(
+                            '${controller.displayMoney(controller.totalOwedToMe)} owed to you · View splits',
+                            style: t.bodySmall?.copyWith(
+                              fontSize: 11.5,
+                              color: c.amber,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (pendingCaptures.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Center(
+                        child: ActionChip(
+                          avatar: Icon(Icons.notifications_active_outlined,
+                              size: 16, color: c.sage),
+                          label: Text(
+                            '${pendingCaptures.length} detected ${pendingCaptures.length == 1 ? 'payment' : 'payments'}',
+                            style: t.bodySmall?.copyWith(
+                              color: c.sage,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          backgroundColor: c.sageMist,
+                          side: BorderSide.none,
+                          shape: const StadiumBorder(),
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  AutoCaptureScreen(controller: controller),
+                            ),
                           ),
                         ),
                       ),
@@ -324,8 +407,8 @@ class HomeScreen extends StatelessWidget {
                                         const SizedBox(width: 10),
                                         Text(
                                           isCatOver
-                                              ? '${controller.formatMoney(left.abs())} over'
-                                              : '${controller.formatMoney(left)} left',
+                                              ? '${controller.displayMoney(left.abs())} over'
+                                              : '${controller.displayMoney(left)} left',
                                           style: PaceTheme.tabular(
                                             TextStyle(
                                               fontFamily: PaceTheme.fontFamily,
@@ -414,9 +497,9 @@ class HomeScreen extends StatelessWidget {
                                       const SizedBox(width: 10),
                                       Text(
                                         item.isIncome
-                                            ? '+${controller.formatMoney(item.amount)}'
+                                            ? '+${controller.displayMoney(item.amount)}'
                                             : controller
-                                                .formatMoney(item.amount),
+                                                .displayMoney(item.amount),
                                         style: PaceTheme.tabular(
                                           TextStyle(
                                             fontFamily: PaceTheme.fontFamily,
@@ -454,6 +537,26 @@ class HomeScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  String _forecastCaption(dynamic forecast) {
+    final parts = <String>[];
+    if (forecast.upcomingRecurring > 0.01) {
+      parts.add('${controller.displayMoney(forecast.upcomingRecurring)} bills due');
+    }
+    if (forecast.projectedRunOutDay != null) {
+      parts.add(
+        'Runs out ${DateFormat('MMM d').format(forecast.projectedRunOutDay)} at this pace',
+      );
+    } else if (controller.monthSpent > 0.01) {
+      final end = forecast.projectedMonthEndBalance as double;
+      parts.add(
+        end >= 0
+            ? 'Projected +${controller.displayMoney(end)} left'
+            : 'Projected ${controller.displayMoney(end.abs())} over',
+      );
+    }
+    return parts.join(' · ');
   }
 
   void _showMonthPicker(BuildContext context) {

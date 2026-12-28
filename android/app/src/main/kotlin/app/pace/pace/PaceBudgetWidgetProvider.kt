@@ -46,6 +46,65 @@ class PaceBudgetWidgetProvider : AppWidgetProvider() {
             views.setProgressBar(R.id.widget_progress, 100, progressPercent, false)
             views.setProgressBar(R.id.widget_progress_over, 100, 100, false)
 
+            val p1Title = prefs.getString("preset1Title", "") ?: ""
+            val p1Amount = prefs.getFloat("preset1Amount", 0f).toDouble()
+            val p1Cat = prefs.getString("preset1CatId", "") ?: ""
+            val p1Display = prefs.getString("preset1Display", "") ?: ""
+
+            val p2Title = prefs.getString("preset2Title", "") ?: ""
+            val p2Amount = prefs.getFloat("preset2Amount", 0f).toDouble()
+            val p2Cat = prefs.getString("preset2CatId", "") ?: ""
+            val p2Display = prefs.getString("preset2Display", "") ?: ""
+
+            val hasP1 = p1Title.isNotEmpty() && p1Amount > 0 && p1Display.isNotEmpty()
+            val hasP2 = p2Title.isNotEmpty() && p2Amount > 0 && p2Display.isNotEmpty()
+            views.setViewVisibility(
+                R.id.widget_presets_row,
+                if (hasP1 || hasP2) View.VISIBLE else View.GONE
+            )
+
+            if (hasP1) {
+                views.setViewVisibility(R.id.widget_preset_1, View.VISIBLE)
+                views.setTextViewText(R.id.widget_preset_1, "+ $p1Display")
+                val intent = Intent(context, CaptureActionReceiver::class.java).apply {
+                    action = CaptureActionReceiver.ACTION_WIDGET_QUICK_LOG
+                    putExtra(CaptureActionReceiver.EXTRA_PRESET_TITLE, p1Title)
+                    putExtra(CaptureActionReceiver.EXTRA_PRESET_AMOUNT, p1Amount)
+                    putExtra(CaptureActionReceiver.EXTRA_PRESET_CAT_ID, p1Cat)
+                    putExtra(CaptureActionReceiver.EXTRA_PRESET_DISPLAY, p1Display)
+                }
+                val pending = PendingIntent.getBroadcast(
+                    context,
+                    appWidgetId * 10 + 3,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                views.setOnClickPendingIntent(R.id.widget_preset_1, pending)
+            } else {
+                views.setViewVisibility(R.id.widget_preset_1, View.GONE)
+            }
+
+            if (hasP2) {
+                views.setViewVisibility(R.id.widget_preset_2, View.VISIBLE)
+                views.setTextViewText(R.id.widget_preset_2, "+ $p2Display")
+                val intent = Intent(context, CaptureActionReceiver::class.java).apply {
+                    action = CaptureActionReceiver.ACTION_WIDGET_QUICK_LOG
+                    putExtra(CaptureActionReceiver.EXTRA_PRESET_TITLE, p2Title)
+                    putExtra(CaptureActionReceiver.EXTRA_PRESET_AMOUNT, p2Amount)
+                    putExtra(CaptureActionReceiver.EXTRA_PRESET_CAT_ID, p2Cat)
+                    putExtra(CaptureActionReceiver.EXTRA_PRESET_DISPLAY, p2Display)
+                }
+                val pending = PendingIntent.getBroadcast(
+                    context,
+                    appWidgetId * 10 + 4,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                views.setOnClickPendingIntent(R.id.widget_preset_2, pending)
+            } else {
+                views.setViewVisibility(R.id.widget_preset_2, View.GONE)
+            }
+
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }

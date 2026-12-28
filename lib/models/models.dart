@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 
 class PastelSwatch {
@@ -169,6 +171,100 @@ class BudgetCategory {
       );
 }
 
+class ExpenseSplit {
+  const ExpenseSplit({
+    required this.name,
+    required this.amount,
+    this.settled = false,
+  });
+
+  final String name;
+  final double amount;
+  final bool settled;
+
+  ExpenseSplit copyWith({
+    String? name,
+    double? amount,
+    bool? settled,
+  }) {
+    return ExpenseSplit(
+      name: name ?? this.name,
+      amount: amount ?? this.amount,
+      settled: settled ?? this.settled,
+    );
+  }
+
+  Map<String, Object?> toMap() => {
+        'name': name,
+        'amount': amount,
+        'settled': settled,
+      };
+
+  factory ExpenseSplit.fromMap(Map<String, Object?> map) => ExpenseSplit(
+        name: (map['name'] as String?)?.trim().isNotEmpty == true
+            ? (map['name'] as String).trim()
+            : 'Friend',
+        amount: (map['amount'] as num?)?.toDouble() ?? 0.0,
+        settled: map['settled'] == true || map['settled'] == 1,
+      );
+
+  static String encodeList(List<ExpenseSplit> splits) =>
+      jsonEncode(splits.map((s) => s.toMap()).toList());
+
+  static List<ExpenseSplit> decodeList(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return const [];
+    try {
+      final list = jsonDecode(raw);
+      if (list is! List) return const [];
+      return list
+          .whereType<Map>()
+          .map((e) => ExpenseSplit.fromMap(e.cast<String, Object?>()))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+}
+
+class CapturedPayment {
+  const CapturedPayment({
+    required this.id,
+    required this.packageName,
+    required this.appLabel,
+    required this.title,
+    required this.amount,
+    required this.isIncome,
+    required this.timestampMs,
+    this.currencyHint,
+    this.rawText = '',
+  });
+
+  final String id;
+  final String packageName;
+  final String appLabel;
+  final String title;
+  final double amount;
+  final bool isIncome;
+  final int timestampMs;
+  final String? currencyHint;
+  final String rawText;
+
+  DateTime get timestamp => DateTime.fromMillisecondsSinceEpoch(timestampMs);
+
+  factory CapturedPayment.fromMap(Map<String, Object?> map) => CapturedPayment(
+        id: (map['id'] as String?) ?? 'cap_${DateTime.now().microsecondsSinceEpoch}',
+        packageName: (map['packageName'] as String?) ?? '',
+        appLabel: (map['appLabel'] as String?) ?? 'Payment app',
+        title: (map['title'] as String?) ?? 'Payment',
+        amount: (map['amount'] as num?)?.toDouble() ?? 0.0,
+        isIncome: map['isIncome'] == true,
+        timestampMs: (map['timestampMs'] as num?)?.toInt() ??
+            DateTime.now().millisecondsSinceEpoch,
+        currencyHint: map['currencyHint'] as String?,
+        rawText: (map['rawText'] as String?) ?? '',
+      );
+}
+
 class TransactionItem {
   const TransactionItem({
     required this.id,
@@ -180,6 +276,9 @@ class TransactionItem {
     this.note = '',
     this.receiptPath,
     this.isReimbursable = false,
+    this.splits = const [],
+    this.originalCurrency,
+    this.originalAmount,
     required this.createdAt,
   });
 
@@ -192,7 +291,17 @@ class TransactionItem {
   final String note;
   final String? receiptPath;
   final bool isReimbursable;
+  final List<ExpenseSplit> splits;
+  final String? originalCurrency;
+  final double? originalAmount;
   final DateTime createdAt;
+
+  bool get hasUnsettledSplits =>
+      splits.any((s) => !s.settled && s.amount > 0.004);
+
+  double get unsettledSplitTotal => splits
+      .where((s) => !s.settled)
+      .fold(0.0, (sum, s) => sum + s.amount);
 
   TransactionItem copyWith({
     String? id,
@@ -206,6 +315,10 @@ class TransactionItem {
     String? receiptPath,
     bool clearReceipt = false,
     bool? isReimbursable,
+    List<ExpenseSplit>? splits,
+    String? originalCurrency,
+    double? originalAmount,
+    bool clearOriginalCurrency = false,
     DateTime? createdAt,
   }) {
     return TransactionItem(
@@ -218,6 +331,13 @@ class TransactionItem {
       note: note ?? this.note,
       receiptPath: clearReceipt ? null : (receiptPath ?? this.receiptPath),
       isReimbursable: isReimbursable ?? this.isReimbursable,
+      splits: splits ?? this.splits,
+      originalCurrency: clearOriginalCurrency
+          ? null
+          : (originalCurrency ?? this.originalCurrency),
+      originalAmount: clearOriginalCurrency
+          ? null
+          : (originalAmount ?? this.originalAmount),
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -232,6 +352,9 @@ class TransactionItem {
         'note': note,
         'receipt_path': receiptPath,
         'is_reimbursable': isReimbursable ? 1 : 0,
+        'splits_json': splits.isEmpty ? null : ExpenseSplit.encodeList(splits),
+        'original_currency': originalCurrency,
+        'original_amount': originalAmount,
         'created_at': createdAt.millisecondsSinceEpoch,
       };
 
@@ -245,6 +368,9 @@ class TransactionItem {
         note: (map['note'] as String?) ?? '',
         receiptPath: map['receipt_path'] as String?,
         isReimbursable: ((map['is_reimbursable'] as num?)?.toInt() ?? 0) == 1,
+        splits: ExpenseSplit.decodeList(map['splits_json'] as String?),
+        originalCurrency: map['original_currency'] as String?,
+        originalAmount: (map['original_amount'] as num?)?.toDouble(),
         createdAt: DateTime.fromMillisecondsSinceEpoch(
             (map['created_at'] as num?)?.toInt() ??
                 (map['date'] as num).toInt()),
@@ -459,6 +585,12 @@ class PaceSettings {
     this.autoBackupEnabled = false,
     this.autoBackupDir,
     this.lastAutoBackupAt,
+    this.autoCaptureEnabled = false,
+    this.travelModeEnabled = false,
+    this.travelCurrencyCode = 'EUR',
+    this.travelExchangeRate = 1.08,
+    this.privacyBlurEnabled = false,
+    this.shakeToBlurEnabled = true,
   });
 
   final String currencyCode;
@@ -476,8 +608,15 @@ class PaceSettings {
   final bool autoBackupEnabled;
   final String? autoBackupDir;
   final String? lastAutoBackupAt;
+  final bool autoCaptureEnabled;
+  final bool travelModeEnabled;
+  final String travelCurrencyCode;
+  final double travelExchangeRate; // 1 travel unit = X home units
+  final bool privacyBlurEnabled;
+  final bool shakeToBlurEnabled;
 
   CurrencyOption get currency => CurrencyOption.byCode(currencyCode);
+  CurrencyOption get travelCurrency => CurrencyOption.byCode(travelCurrencyCode);
 
   PaceSettings copyWith({
     String? currencyCode,
@@ -497,6 +636,12 @@ class PaceSettings {
     String? autoBackupDir,
     bool clearAutoBackupDir = false,
     String? lastAutoBackupAt,
+    bool? autoCaptureEnabled,
+    bool? travelModeEnabled,
+    String? travelCurrencyCode,
+    double? travelExchangeRate,
+    bool? privacyBlurEnabled,
+    bool? shakeToBlurEnabled,
   }) {
     return PaceSettings(
       currencyCode: currencyCode ?? this.currencyCode,
@@ -519,6 +664,14 @@ class PaceSettings {
       autoBackupDir:
           clearAutoBackupDir ? null : (autoBackupDir ?? this.autoBackupDir),
       lastAutoBackupAt: lastAutoBackupAt ?? this.lastAutoBackupAt,
+      autoCaptureEnabled: autoCaptureEnabled ?? this.autoCaptureEnabled,
+      travelModeEnabled: travelModeEnabled ?? this.travelModeEnabled,
+      travelCurrencyCode: travelCurrencyCode ?? this.travelCurrencyCode,
+      travelExchangeRate: (travelExchangeRate ?? this.travelExchangeRate) > 0
+          ? (travelExchangeRate ?? this.travelExchangeRate)
+          : 1.0,
+      privacyBlurEnabled: privacyBlurEnabled ?? this.privacyBlurEnabled,
+      shakeToBlurEnabled: shakeToBlurEnabled ?? this.shakeToBlurEnabled,
     );
   }
 }
@@ -584,4 +737,68 @@ class PeriodBounds {
           .difference(DateTime(start.year, start.month, start.day))
           .inDays +
       1;
+}
+
+class PaceForecast {
+  const PaceForecast({
+    required this.upcomingRecurring,
+    required this.recurringAwareDailySafe,
+    required this.projectedMonthEndBalance,
+    required this.projectedRunOutDay,
+    required this.weekendMultiplier,
+    required this.daysLeft,
+  });
+
+  final double upcomingRecurring;
+  final double recurringAwareDailySafe;
+  final double projectedMonthEndBalance; // positive = surplus, negative = over
+  final DateTime? projectedRunOutDay;
+  final double weekendMultiplier;
+  final int daysLeft;
+}
+
+class PaceCurvePoint {
+  const PaceCurvePoint({
+    required this.day,
+    required this.date,
+    required this.idealCumulative,
+    required this.actualCumulative,
+    required this.isFuture,
+  });
+
+  final int day; // 1..totalDays
+  final DateTime date;
+  final double idealCumulative;
+  final double actualCumulative;
+  final bool isFuture;
+}
+
+class WrappedStats {
+  const WrappedStats({
+    required this.periodLabel,
+    required this.totalSpent,
+    required this.totalBudget,
+    required this.totalSaved,
+    required this.totalIncome,
+    required this.entryCount,
+    required this.noSpendDays,
+    required this.longestNoSpendStreak,
+    this.topMerchant,
+    this.topMerchantTotal = 0,
+    this.biggestExpense,
+    this.topCategories = const [],
+  });
+
+  final String periodLabel;
+  final double totalSpent;
+  final double totalBudget;
+  final double totalSaved;
+  final double totalIncome;
+  final int entryCount;
+  final int noSpendDays;
+  final int longestNoSpendStreak;
+  final String? topMerchant;
+  final double topMerchantTotal;
+  final TransactionItem? biggestExpense;
+  final List<MapEntry<BudgetCategory, double>> topCategories;
 }

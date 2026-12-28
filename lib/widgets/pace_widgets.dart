@@ -242,30 +242,23 @@ class PaceCategoryBadge extends StatelessWidget {
   }
 }
 
-/// Crisp native Material 3 tonal bottom navigation bar with a soft indicator
-/// pill and a tactile rounded `+` action button (zero blur, locked 120 Hz).
-class PaceBottomBar extends StatefulWidget {
+/// Crisp native Material 3 tonal bottom navigation bar evenly spaced across
+/// the full width of the screen (paired with Scaffold's floating `+` FAB).
+class PaceBottomBar extends StatelessWidget {
   const PaceBottomBar({
     super.key,
     required this.currentIndex,
     required this.onTap,
-    required this.onAdd,
   });
 
   final int currentIndex;
   final ValueChanged<int> onTap;
-  final VoidCallback onAdd;
 
   static const double barHeight = 64;
 
-  /// Comfortable bottom padding inside scrolling lists.
-  static double clearanceFor(BuildContext context) => 20;
+  /// Bottom clearance inside scrolling lists so content clears the floating `+` FAB.
+  static double clearanceFor(BuildContext context) => 88;
 
-  @override
-  State<PaceBottomBar> createState() => _PaceBottomBarState();
-}
-
-class _PaceBottomBarState extends State<PaceBottomBar> {
   static const _items = [
     (icon: Icons.home_outlined, activeIcon: Icons.home_rounded, label: 'Home'),
     (
@@ -285,8 +278,6 @@ class _PaceBottomBarState extends State<PaceBottomBar> {
     ),
   ];
 
-  bool _addPressed = false;
-
   @override
   Widget build(BuildContext context) {
     final c = context.pace;
@@ -303,113 +294,68 @@ class _PaceBottomBarState extends State<PaceBottomBar> {
         ),
       ),
       padding: EdgeInsets.fromLTRB(
-        10,
         8,
-        14,
+        8,
+        8,
         math.max(10, bottomPadding + 6),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: SizedBox(
-              height: 54,
-              child: Row(
-                children: List.generate(_items.length, (i) {
-                  final item = _items[i];
-                  final active = i == widget.currentIndex;
-                  return Expanded(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        if (i != widget.currentIndex) {
-                          HapticFeedback.selectionClick();
-                        }
-                        widget.onTap(i);
-                      },
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 220),
-                            curve: Curves.easeOutCubic,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: active ? c.sageMist : Colors.transparent,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Icon(
-                              active ? item.activeIcon : item.icon,
-                              size: 21,
-                              color: active ? c.sage : c.muted,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              item.label,
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontFamily: PaceTheme.fontFamily,
-                                fontSize: 10.5,
-                                fontWeight:
-                                    active ? FontWeight.w600 : FontWeight.w500,
-                                color: active ? c.ink : c.muted,
-                                letterSpacing: 0.05,
-                              ),
-                            ),
-                          ),
-                        ],
+      child: SizedBox(
+        height: 54,
+        child: Row(
+          children: List.generate(_items.length, (i) {
+            final item = _items[i];
+            final active = i == currentIndex;
+            return Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  if (i != currentIndex) {
+                    HapticFeedback.selectionClick();
+                  }
+                  onTap(i);
+                },
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: active ? c.sageMist : Colors.transparent,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Icon(
+                        active ? item.activeIcon : item.icon,
+                        size: 21,
+                        color: active ? c.sage : c.muted,
                       ),
                     ),
-                  );
-                }),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-
-          // Crisp Material 3 rounded-square quick-add FAB
-          GestureDetector(
-            onTapDown: (_) => setState(() => _addPressed = true),
-            onTapCancel: () => setState(() => _addPressed = false),
-            onTapUp: (_) {
-              setState(() => _addPressed = false);
-              HapticFeedback.mediumImpact();
-              widget.onAdd();
-            },
-            child: AnimatedScale(
-              scale: _addPressed ? 0.92 : 1.0,
-              duration: const Duration(milliseconds: 110),
-              curve: Curves.easeOutCubic,
-              child: Container(
-                width: 50,
-                height: 50,
-                decoration: BoxDecoration(
-                  color: c.isDark ? c.sage : c.ink,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: c.isDark
-                      ? null
-                      : [
-                          BoxShadow(
-                            color: c.ink.withValues(alpha: 0.16),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                ),
-                child: Icon(
-                  Icons.add_rounded,
-                  size: 26,
-                  color: c.isDark ? const Color(0xFF141715) : c.background,
+                    const SizedBox(height: 3),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        item.label,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontFamily: PaceTheme.fontFamily,
+                          fontSize: 11,
+                          fontWeight:
+                              active ? FontWeight.w600 : FontWeight.w500,
+                          color: active ? c.ink : c.muted,
+                          letterSpacing: 0.05,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ),
-        ],
+            );
+          }),
+        ),
       ),
     );
   }

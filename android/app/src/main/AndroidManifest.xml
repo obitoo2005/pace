@@ -26,6 +26,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <receiver
@@ -43,6 +53,26 @@
         <receiver
             android:name=".DailyReminderReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".CaptureActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="app.pace.budget.ACTION_APPROVE_CAPTURE" />
+                <action android:name="app.pace.budget.ACTION_DISMISS_CAPTURE" />
+                <action android:name="app.pace.budget.ACTION_WIDGET_QUICK_LOG" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".PaceNotificationListenerService"
+            android:exported="true"
+            android:label="Pace Payment Capture"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <service
             android:name=".PaceQuickTileService"
@@ -64,6 +94,13 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT" />
             <data android:mimeType="text/plain" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
 </manifest>

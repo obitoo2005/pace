@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pace/data/pace_database.dart';
 import 'package:pace/main.dart';
 import 'package:pace/models/models.dart';
+import 'package:pace/services/pace_parsers.dart';
 import 'package:pace/state/pace_controller.dart';
 
 void main() {
@@ -531,5 +532,125 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('M'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  test('Math keypad, NLP quick-add, and Receipt OCR parsers work cleanly', () {
+    final now = DateTime(2026, 12, 29, 12);
+    final cats = defaultPaceCategories();
+
+    expect(MathExpressionEvaluator.evaluate('18.50 + 6.20 × 2'), closeTo(30.90, 0.001));
+    expect(MathExpressionEvaluator.evaluate('100 ÷ 4 - 5'), closeTo(20.0, 0.001));
+    expect(MathExpressionEvaluator.evaluate('12 + '), closeTo(12.0, 0.001));
+
+    final parsed1 = NaturalExpenseParser.parse(
+      '14.50 uber yesterday #pending',
+      categories: cats,
+      history: const [],
+      now: now,
+    );
+    expect(parsed1, isNotNull);
+    expect(parsed1!.amount, closeTo(14.50, 0.001));
+    expect(parsed1.isReimbursable, isTrue);
+    expect(parsed1.date.day, 28);
+    expect(parsed1.categoryId, 'cat_transport');
+
+    final parsed2 = NaturalExpenseParser.parse(
+      'salary +2400',
+      categories: cats,
+      history: const [],
+      now: now,
+    );
+    expect(parsed2, isNotNull);
+    expect(parsed2!.isIncome, isTrue);
+    expect(parsed2.amount, closeTo(2400, 0.001));
+
+    final ocr = ReceiptParser.parse(
+      'Blue Bottle Coffee\nDate: 2026-12-28\nSubtotal 12.00\nTax 1.20\nTOTAL 13.20\nThank you!',
+      categories: cats,
+      history: const [],
+    );
+    expect(ocr.title, 'Blue Bottle Coffee');
+    expect(ocr.amount, closeTo(13.20, 0.001));
+    expect(ocr.date?.day, 28);
+    expect(ocr.categoryId, 'cat_dining');
+  });
+
+  test('Forecasting, splits, travel currency, streaks, and privacy blur work cleanly',
+      () async {
+    final fixedNow = DateTime(2026, 12, 20, 12);
+    final repo = MemoryPaceRepository(
+      initialCategories: defaultPaceCategories(),
+      initialRecurringRules: const [
+        RecurringRule(
+          id: 'r_future',
+          title: 'Rent',
+          amount: 500,
+          isIncome: false,
+          categoryId: 'cat_bills',
+          dayOfMonth: 28,
+        ),
+      ],
+      initialTransactions: [
+        TransactionItem(
+          id: 'tx_split',
+          title: 'Dinner',
+          amount: 90,
+          isIncome: false,
+          categoryId: 'cat_dining',
+          date: DateTime(2026, 12, 18, 19),
+          isReimbursable: true,
+          splits: const [
+            ExpenseSplit(name: 'Sam', amount: 30),
+            ExpenseSplit(name: 'Maya', amount: 30),
+          ],
+          originalCurrency: 'EUR',
+          originalAmount: 83.33,
+          createdAt: DateTime(2026, 12, 18, 19),
+        ),
+      ],
+      initialSettings: const PaceSettings(
+        hasCompletedOnboarding: true,
+        travelModeEnabled: true,
+        travelCurrencyCode: 'EUR',
+        travelExchangeRate: 1.08,
+      ),
+    );
+    final ctrl = PaceController(
+      repository: repo,
+      clock: () => fixedNow,
+      initialAndroidSdkInt: 34,
+    );
+    await ctrl.init();
+
+    // Forecasting deducts future unpaid recurring rule
+    final forecast = ctrl.forecastForMonth(DateTime(2026, 12, 1));
+    expect(forecast.upcomingRecurring, closeTo(500, 0.01));
+
+    // Pace curve covers all 31 days
+    final curve = ctrl.paceCurveForMonth(DateTime(2026, 12, 1));
+    expect(curve.length, 31);
+
+    // Splits ledger
+    expect(ctrl.totalOwedToMe, closeTo(60, 0.01));
+    await ctrl.settleSplit('tx_split', 0);
+    expect(ctrl.totalOwedToMe, closeTo(30, 0.01));
+    await ctrl.settleSplit('tx_split', 1);
+    expect(ctrl.totalOwedToMe, 0);
+
+    // Travel currency round-trips through JSON backup
+    final raw = ctrl.exportJson();
+    final parsed = PaceExportHelper.parseJsonBackup(raw);
+    expect(parsed.transactions.first.originalCurrency, 'EUR');
+    expect(parsed.transactions.first.originalAmount, closeTo(83.33, 0.01));
+    expect(parsed.transactions.first.splits.length, 2);
+
+    // Privacy blur masks displayMoney cleanly without changing formatMoney
+    await ctrl.togglePrivacyBlur();
+    expect(ctrl.displayMoney(820), '••••');
+    expect(ctrl.formatMoney(820), '\$820');
+
+    // Wrapped stats
+    final stats = ctrl.wrappedStatsForMonth(DateTime(2026, 12, 1));
+    expect(stats.noSpendDays, greaterThan(0));
   });
 }

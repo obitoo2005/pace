@@ -1,22 +1,52 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 
-/// Clean bridge to Android 12+ SDK detection, home-screen widget sync,
-/// and launcher shortcut / widget quick-add actions.
+import '../models/models.dart';
+
+class PacePlatformAction {
+  const PacePlatformAction(this.action, {this.payload});
+  final String action;
+  final String? payload;
+}
+
+class InstalledAppInfo {
+  const InstalledAppInfo({required this.packageName, required this.label});
+  final String packageName;
+  final String label;
+}
+
+/// Clean bridge to Android platform APIs: SDK level, Material You accent,
+/// home-screen widget sync, shortcuts, share-sheet intake, shake privacy,
+/// on-device ML Kit OCR, voice input, notification capture, and AES-256 crypto.
 class PacePlatform {
   PacePlatform._();
 
   static const _channel = MethodChannel('app.pace.budget/platform');
 
-  static void Function(String action)? _onAction;
+  static void Function(PacePlatformAction action)? _onAction;
+  static void Function()? _onShake;
 
-  static void setActionHandler(void Function(String action)? handler) {
-    _onAction = handler;
+  static void setHandlers({
+    void Function(PacePlatformAction action)? onAction,
+    void Function()? onShake,
+  }) {
+    _onAction = onAction;
+    _onShake = onShake;
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onShortcutAction') {
-        final action = call.arguments as String?;
-        if (action != null && action.isNotEmpty) {
-          _onAction?.call(action);
+        final args = call.arguments;
+        if (args is Map) {
+          final action = args['action'] as String?;
+          final payload = args['payload'] as String?;
+          if (action != null && action.isNotEmpty) {
+            _onAction?.call(PacePlatformAction(action, payload: payload));
+          }
+        } else if (args is String && args.isNotEmpty) {
+          _onAction?.call(PacePlatformAction(args));
         }
+      } else if (call.method == 'onShake') {
+        _onShake?.call();
       }
     });
   }
@@ -44,18 +74,27 @@ class PacePlatform {
     }
   }
 
-  /// Returns and clears any pending launch action (`add_expense`) from shortcut or widget.
-  static Future<String?> consumeLaunchAction() async {
+  /// Returns and clears any pending launch action (shortcut, widget, share-sheet).
+  static Future<PacePlatformAction?> consumeLaunchAction() async {
     try {
-      return await _channel
-          .invokeMethod<String>('consumeLaunchAction')
+      final raw = await _channel
+          .invokeMethod<dynamic>('consumeLaunchAction')
           .timeout(const Duration(milliseconds: 500));
+      if (raw is Map) {
+        final action = raw['action'] as String?;
+        if (action == null || action.isEmpty) return null;
+        return PacePlatformAction(action, payload: raw['payload'] as String?);
+      }
+      if (raw is String && raw.isNotEmpty) {
+        return PacePlatformAction(raw);
+      }
+      return null;
     } catch (_) {
       return null;
     }
   }
 
-  /// Pushes the latest budget snapshot to the native Android home-screen widget.
+  /// Pushes the latest budget snapshot and optional top-2 quick-log presets to the widget.
   static Future<void> updateWidget({
     required String monthLabel,
     required String remainingText,
@@ -63,6 +102,14 @@ class PacePlatform {
     required String dailyText,
     required int progressPercent,
     required bool isOver,
+    String? preset1Title,
+    double? preset1Amount,
+    String? preset1CatId,
+    String? preset1Display,
+    String? preset2Title,
+    double? preset2Amount,
+    String? preset2CatId,
+    String? preset2Display,
   }) async {
     try {
       await _channel.invokeMethod<void>('updateWidget', {
@@ -72,6 +119,14 @@ class PacePlatform {
         'dailyText': dailyText,
         'progressPercent': progressPercent.clamp(0, 100),
         'isOver': isOver,
+        'preset1Title': preset1Title ?? '',
+        'preset1Amount': preset1Amount ?? 0.0,
+        'preset1CatId': preset1CatId ?? '',
+        'preset1Display': preset1Display ?? '',
+        'preset2Title': preset2Title ?? '',
+        'preset2Amount': preset2Amount ?? 0.0,
+        'preset2CatId': preset2CatId ?? '',
+        'preset2Display': preset2Display ?? '',
       });
     } catch (_) {
       // Safe no-op on tests or non-Android platforms.
@@ -102,9 +157,7 @@ class PacePlatform {
         'title': title,
         'body': body,
       });
-    } catch (_) {
-      // Safe no-op on tests or non-Android platforms.
-    }
+    } catch (_) {}
   }
 
   /// Schedules a calm daily reminder notification at [hour]:[minute].
@@ -117,17 +170,165 @@ class PacePlatform {
         'hour': hour.clamp(0, 23),
         'minute': minute.clamp(0, 59),
       });
-    } catch (_) {
-      // Safe no-op on tests or non-Android platforms.
-    }
+    } catch (_) {}
   }
 
   /// Cancels any scheduled daily reminder notification.
   static Future<void> cancelDailyReminder() async {
     try {
       await _channel.invokeMethod<void>('cancelDailyReminder');
+    } catch (_) {}
+  }
+
+  // ---- Offline ML Kit OCR ----
+
+  static Future<String> extractReceiptText(String imagePath) async {
+    try {
+      final text = await _channel
+          .invokeMethod<String>('extractReceiptText', {'path': imagePath})
+          .timeout(const Duration(seconds: 15));
+      return text ?? '';
     } catch (_) {
-      // Safe no-op on tests or non-Android platforms.
+      return '';
+    }
+  }
+
+  // ---- Native Android Speech Recognizer ----
+
+  static Future<String?> startVoiceInput({String prompt = 'Say your expense'}) async {
+    try {
+      return await _channel
+          .invokeMethod<String>('startVoiceInput', {'prompt': prompt});
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // ---- AES-256-GCM Encrypted Backups ----
+
+  static Future<String> encryptBackup(String jsonData, String password) async {
+    final result = await _channel.invokeMethod<String>('encryptBackup', {
+      'data': jsonData,
+      'password': password,
+    });
+    if (result == null || result.isEmpty) {
+      throw const FormatException('Could not encrypt backup.');
+    }
+    return result;
+  }
+
+  static Future<String> decryptBackup(String envelope, String password) async {
+    final result = await _channel.invokeMethod<String>('decryptBackup', {
+      'data': envelope,
+      'password': password,
+    });
+    if (result == null || result.isEmpty) {
+      throw const FormatException('Wrong password or invalid backup file.');
+    }
+    return result;
+  }
+
+  // ---- Notification Auto-Capture ----
+
+  static Future<bool> isNotificationListenerEnabled() async {
+    try {
+      final ok = await _channel
+          .invokeMethod<bool>('isNotificationListenerEnabled')
+          .timeout(const Duration(milliseconds: 500));
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> openNotificationListenerSettings() async {
+    try {
+      await _channel.invokeMethod<void>('openNotificationListenerSettings');
+    } catch (_) {}
+  }
+
+  static Future<void> setAutoCaptureEnabled(bool enabled) async {
+    try {
+      await _channel
+          .invokeMethod<void>('setAutoCaptureEnabled', {'enabled': enabled});
+    } catch (_) {}
+  }
+
+  static Future<List<String>> getWatchedPackages() async {
+    try {
+      final list = await _channel
+          .invokeListMethod<String>('getWatchedPackages')
+          .timeout(const Duration(milliseconds: 500));
+      return list ?? const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static Future<void> setWatchedPackages(List<String> packages) async {
+    try {
+      await _channel
+          .invokeMethod<void>('setWatchedPackages', {'packages': packages});
+    } catch (_) {}
+  }
+
+  static Future<List<CapturedPayment>> getPendingCaptures() async {
+    try {
+      final raw = await _channel
+          .invokeMethod<String>('getPendingCaptures')
+          .timeout(const Duration(milliseconds: 500));
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((m) => CapturedPayment.fromMap(m.cast<String, Object?>()))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static Future<void> dismissCapture(String id) async {
+    try {
+      await _channel.invokeMethod<void>('dismissCapture', {'id': id});
+    } catch (_) {}
+  }
+
+  static Future<List<Map<String, Object?>>> consumeAutoLoggedPayments() async {
+    try {
+      final raw = await _channel
+          .invokeMethod<String>('consumeAutoLoggedPayments')
+          .timeout(const Duration(milliseconds: 500));
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((m) => m.cast<String, Object?>())
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static Future<List<InstalledAppInfo>> getInstalledApps() async {
+    try {
+      final raw = await _channel
+          .invokeListMethod<Map>('getInstalledApps')
+          .timeout(const Duration(seconds: 4));
+      if (raw == null) return const [];
+      return raw
+          .map(
+            (m) => InstalledAppInfo(
+              packageName: (m['packageName'] as String?) ?? '',
+              label: (m['label'] as String?) ?? '',
+            ),
+          )
+          .where((a) => a.packageName.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return const [];
     }
   }
 }

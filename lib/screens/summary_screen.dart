@@ -4,10 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/models.dart';
 import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
 import '../widgets/pace_widgets.dart';
 import 'add_expense_sheet.dart';
+import 'wrapped_sheet.dart';
 
 class SummaryScreen extends StatefulWidget {
   const SummaryScreen({super.key, required this.controller});
@@ -47,7 +49,24 @@ class _SummaryScreenState extends State<SummaryScreen> {
             PaceBottomBar.clearanceFor(context) + 18,
           ),
           children: [
-            Text('Summary', style: t.headlineMedium),
+            Row(
+              children: [
+                Text('Summary', style: t.headlineMedium),
+                const Spacer(),
+                IconButton(
+                  tooltip: 'Share recap card',
+                  icon: Icon(Icons.auto_awesome_outlined,
+                      size: 21, color: c.sage),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    final stats = _mode == 1
+                        ? ctrl.wrappedStatsForYear(month.year)
+                        : ctrl.wrappedStatsForMonth(month);
+                    showWrappedSheet(context, controller: ctrl, stats: stats);
+                  },
+                ),
+              ],
+            ),
             const SizedBox(height: 16),
 
             // Switcher row: < December >   [Month | Year | Cal]
@@ -152,7 +171,11 @@ class _SummaryScreenState extends State<SummaryScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 16),
+
+        // Scrubbable Cumulative Pace Chart (Expected vs. Actual)
+        _PaceCurveCard(controller: ctrl, month: ctrl.selectedMonth),
+        const SizedBox(height: 16),
 
         // Clean pastel horizontal bar chart (no gridlines, no clutter)
         PaceCard(
@@ -407,6 +430,10 @@ class _SummaryScreenState extends State<SummaryScreen> {
         ),
         const SizedBox(height: 16),
 
+        // GitHub-style Year Dot Heatmap + No-spend streak
+        _YearHeatmapCard(controller: ctrl, year: year),
+        const SizedBox(height: 16),
+
         if (catMap.isNotEmpty)
           PaceCard(
             padding: const EdgeInsets.all(22),
@@ -500,6 +527,61 @@ class _SummaryScreenState extends State<SummaryScreen> {
     return Column(
       key: ValueKey('cal_${month.year}_${month.month}'),
       children: [
+        // No-spend days & streak strip
+        Row(
+          children: [
+            Expanded(
+              child: PaceCard(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('NO-SPEND DAYS',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.labelSmall?.copyWith(fontSize: 10)),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '${ctrl.noSpendDaysInMonth(month)} days',
+                        style: PaceTheme.tabular(t.titleSmall!),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: PaceCard(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('CURRENT STREAK',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.labelSmall?.copyWith(fontSize: 10)),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '${ctrl.currentNoSpendStreak} days',
+                        style: PaceTheme.tabular(
+                          t.titleSmall!.copyWith(color: c.sage),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
         PaceCard(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
           child: Column(
@@ -687,6 +769,308 @@ class _SummaryScreenState extends State<SummaryScreen> {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Interactive scrubbable cumulative Expected-vs-Actual spending curve.
+class _PaceCurveCard extends StatefulWidget {
+  const _PaceCurveCard({required this.controller, required this.month});
+
+  final PaceController controller;
+  final DateTime month;
+
+  @override
+  State<_PaceCurveCard> createState() => _PaceCurveCardState();
+}
+
+class _PaceCurveCardState extends State<_PaceCurveCard> {
+  int? _scrubIdx;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pace;
+    final t = Theme.of(context).textTheme;
+    final ctrl = widget.controller;
+    final points = ctrl.paceCurveForMonth(widget.month);
+    if (points.length < 2) return const SizedBox.shrink();
+
+    final maxY = points.fold<double>(
+      1.0,
+      (m, p) => math.max(m, math.max(p.idealCumulative, p.actualCumulative)),
+    );
+    final activeIdx = (_scrubIdx != null && _scrubIdx! < points.length)
+        ? _scrubIdx!
+        : points.lastIndexWhere((p) => !p.isFuture).clamp(0, points.length - 1);
+    final active = points[activeIdx];
+    final delta = active.idealCumulative - active.actualCumulative;
+    final ahead = delta >= -0.004;
+
+    return PaceCard(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('PACE CURVE', style: t.labelSmall),
+              const Spacer(),
+              Text(
+                DateFormat('MMM d').format(active.date),
+                style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Text(
+                ctrl.displayMoney(active.actualCumulative),
+                style: PaceTheme.tabular(t.titleMedium!),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  ahead
+                      ? '${ctrl.displayMoney(delta)} under pace'
+                      : '${ctrl.displayMoney(delta.abs())} ahead of pace',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.bodySmall?.copyWith(
+                    color: ahead ? c.sage : c.danger,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              void updateScrub(double dx) {
+                final ratio = (dx / width).clamp(0.0, 1.0);
+                final idx = (ratio * (points.length - 1)).round();
+                if (idx != _scrubIdx) {
+                  HapticFeedback.selectionClick();
+                  setState(() => _scrubIdx = idx);
+                }
+              }
+
+              return GestureDetector(
+                onHorizontalDragStart: (d) => updateScrub(d.localPosition.dx),
+                onHorizontalDragUpdate: (d) => updateScrub(d.localPosition.dx),
+                onHorizontalDragEnd: (_) => setState(() => _scrubIdx = null),
+                onTapDown: (d) => updateScrub(d.localPosition.dx),
+                onTapUp: (_) => setState(() => _scrubIdx = null),
+                child: SizedBox(
+                  height: 112,
+                  width: width,
+                  child: CustomPaint(
+                    painter: _PaceCurvePainter(
+                      points: points,
+                      maxY: maxY * 1.08,
+                      activeIndex: activeIdx,
+                      idealColor: c.muted.withValues(alpha: 0.4),
+                      actualColor: ahead ? c.sage : c.danger,
+                      fillColor: (ahead ? c.sage : c.danger).withValues(alpha: 0.14),
+                      dotBorderColor: c.surface,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PaceCurvePainter extends CustomPainter {
+  _PaceCurvePainter({
+    required this.points,
+    required this.maxY,
+    required this.activeIndex,
+    required this.idealColor,
+    required this.actualColor,
+    required this.fillColor,
+    required this.dotBorderColor,
+  });
+
+  final List<PaceCurvePoint> points;
+  final double maxY;
+  final int activeIndex;
+  final Color idealColor;
+  final Color actualColor;
+  final Color fillColor;
+  final Color dotBorderColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height - 8;
+    double xFor(int i) =>
+        points.length <= 1 ? 0 : (i / (points.length - 1)) * w;
+    double yFor(double val) =>
+        maxY <= 0 ? h : (h - (val / maxY) * h).clamp(4.0, h);
+
+    // Dashed ideal straight pace line
+    final idealPaint = Paint()
+      ..color = idealColor
+      ..strokeWidth = 1.6
+      ..style = PaintingStyle.stroke;
+    const dashLen = 5.0;
+    const dashGap = 4.0;
+    final p0 = Offset(xFor(0), yFor(points.first.idealCumulative));
+    final p1 = Offset(xFor(points.length - 1), yFor(points.last.idealCumulative));
+    final totalDist = (p1 - p0).distance;
+    for (double d = 0; d < totalDist; d += dashLen + dashGap) {
+      final t0 = d / totalDist;
+      final t1 = math.min(1.0, (d + dashLen) / totalDist);
+      canvas.drawLine(
+        Offset.lerp(p0, p1, t0)!,
+        Offset.lerp(p0, p1, t1)!,
+        idealPaint,
+      );
+    }
+
+    // Actual cumulative spending path (up to last non-future point)
+    final actualPath = Path();
+    final fillPath = Path();
+    var lastRealIdx = 0;
+    for (var i = 0; i < points.length; i++) {
+      final pt = points[i];
+      if (pt.isFuture && i > 0) break;
+      lastRealIdx = i;
+      final x = xFor(i);
+      final y = yFor(pt.actualCumulative);
+      if (i == 0) {
+        actualPath.moveTo(x, y);
+        fillPath.moveTo(x, h);
+        fillPath.lineTo(x, y);
+      } else {
+        actualPath.lineTo(x, y);
+        fillPath.lineTo(x, y);
+      }
+    }
+    fillPath.lineTo(xFor(lastRealIdx), h);
+    fillPath.close();
+
+    canvas.drawPath(fillPath, Paint()..color = fillColor);
+    canvas.drawPath(
+      actualPath,
+      Paint()
+        ..color = actualColor
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..style = PaintingStyle.stroke,
+    );
+
+    // Active scrub guide & dot
+    final ax = xFor(activeIndex);
+    final ay = yFor(points[activeIndex].actualCumulative);
+    canvas.drawLine(
+      Offset(ax, 0),
+      Offset(ax, h),
+      Paint()
+        ..color = actualColor.withValues(alpha: 0.25)
+        ..strokeWidth = 1.2,
+    );
+    canvas.drawCircle(Offset(ax, ay), 5.5, Paint()..color = dotBorderColor);
+    canvas.drawCircle(Offset(ax, ay), 4.0, Paint()..color = actualColor);
+  }
+
+  @override
+  bool shouldRepaint(covariant _PaceCurvePainter old) =>
+      old.activeIndex != activeIndex ||
+      old.maxY != maxY ||
+      old.actualColor != actualColor ||
+      old.points.length != points.length;
+}
+
+/// GitHub-style scrollable 53-week spending intensity dot heatmap.
+class _YearHeatmapCard extends StatelessWidget {
+  const _YearHeatmapCard({required this.controller, required this.year});
+
+  final PaceController controller;
+  final int year;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pace;
+    final t = Theme.of(context).textTheme;
+    final daily = controller.yearDailySpendMap(year);
+    final maxVal = daily.values.fold<double>(1.0, (m, v) => math.max(m, v));
+    final first = DateTime(year, 1, 1);
+    final last = DateTime(year, 12, 31);
+    final leadBlanks = first.weekday - 1;
+    final totalDays = last.difference(first).inDays + 1;
+    final totalWeeks = ((leadBlanks + totalDays) / 7).ceil();
+
+    Color cellColor(double v) {
+      if (v <= 0.004) return c.surfaceSubtle;
+      final ratio = (v / maxVal).clamp(0.15, 1.0);
+      return c.sage.withValues(
+        alpha: c.isDark ? 0.28 + ratio * 0.62 : 0.20 + ratio * 0.72,
+      );
+    }
+
+    return PaceCard(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('YEAR HEATMAP', style: t.labelSmall),
+              const Spacer(),
+              Text(
+                '${controller.currentNoSpendStreak}d streak',
+                style: t.bodySmall?.copyWith(
+                  color: c.sage,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            reverse: year == controller.now.year,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              children: List.generate(totalWeeks, (week) {
+                return Padding(
+                  padding: const EdgeInsets.only(right: 3),
+                  child: Column(
+                    children: List.generate(7, (dow) {
+                      final idx = week * 7 + dow - leadBlanks;
+                      if (idx < 0 || idx >= totalDays) {
+                        return const SizedBox(width: 9, height: 12);
+                      }
+                      final d = first.add(Duration(days: idx));
+                      final key =
+                          '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+                      final v = daily[key] ?? 0.0;
+                      return Container(
+                        width: 9,
+                        height: 9,
+                        margin: const EdgeInsets.only(bottom: 3),
+                        decoration: BoxDecoration(
+                          color: cellColor(v),
+                          borderRadius: BorderRadius.circular(2.5),
+                        ),
+                      );
+                    }),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

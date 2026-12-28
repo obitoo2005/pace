@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/pace_database.dart';
 import '../models/models.dart';
 import '../services/pace_backup_service.dart';
+import '../services/pace_parsers.dart';
 import '../services/pace_platform.dart';
 import '../theme/pace_theme.dart';
 
@@ -51,6 +52,9 @@ class PaceController extends ChangeNotifier {
 
   List<SavingsGoal> _savingsGoals = [];
   List<SavingsGoal> get savingsGoals => List.unmodifiable(_savingsGoals);
+
+  List<CapturedPayment> _pendingCaptures = [];
+  List<CapturedPayment> get pendingCaptures => List.unmodifiable(_pendingCaptures);
 
   final Set<String> _alertedThresholds = {};
   Timer? _autoBackupTimer;
@@ -107,6 +111,93 @@ class PaceController extends ChangeNotifier {
         minute: _settings.dailyReminderMinute,
       );
     }
+    if (fetchPlatform) {
+      await syncPlatformQueues();
+    }
+  }
+
+  /// Imports any expenses logged silently via notification [Log] action or
+  /// home-screen preset widget pills, and refreshes pending auto-captures.
+  Future<int> syncPlatformQueues() async {
+    var imported = 0;
+    final autoLogged = await PacePlatform.consumeAutoLoggedPayments();
+    for (final raw in autoLogged) {
+      final amount = (raw['amount'] as num?)?.toDouble() ?? 0;
+      if (amount <= 0) continue;
+      final title = (raw['title'] as String?)?.trim().isNotEmpty == true
+          ? (raw['title'] as String).trim()
+          : 'Payment';
+      final isIncome = raw['isIncome'] == true;
+      final tsMs = (raw['timestampMs'] as num?)?.toInt() ??
+          DateTime.now().millisecondsSinceEpoch;
+      final providedCat = raw['categoryId'] as String?;
+      final catId = isIncome
+          ? null
+          : (providedCat != null && _categories.any((c) => c.id == providedCat)
+              ? providedCat
+              : NaturalExpenseParser.guessCategoryId(
+                  title,
+                  categories: _categories,
+                  history: _transactions,
+                ));
+      final tx = TransactionItem(
+        id: (raw['id'] as String?) ?? 'cap_${DateTime.now().microsecondsSinceEpoch}',
+        title: title,
+        amount: amount,
+        isIncome: isIncome,
+        categoryId: catId,
+        date: DateTime.fromMillisecondsSinceEpoch(tsMs),
+        note: (raw['rawText'] as String?) ?? '',
+        createdAt: DateTime.now(),
+      );
+      _transactions.insert(0, tx);
+      await _repo.upsertTransaction(tx);
+      imported++;
+    }
+    final pending = await PacePlatform.getPendingCaptures();
+    _pendingCaptures = pending;
+    if (imported > 0) {
+      _sortData();
+      _syncWidget();
+      _scheduleAutoBackup();
+    }
+    notifyListeners();
+    return imported;
+  }
+
+  Future<void> approveCapture(CapturedPayment cap, {String? categoryId}) async {
+    final resolvedCat = cap.isIncome
+        ? null
+        : (categoryId ??
+            NaturalExpenseParser.guessCategoryId(
+              cap.title,
+              categories: _categories,
+              history: _transactions,
+            ));
+    final tx = TransactionItem(
+      id: 'tx_${cap.id}',
+      title: cap.title,
+      amount: cap.amount,
+      isIncome: cap.isIncome,
+      categoryId: resolvedCat,
+      date: cap.timestamp,
+      note: 'Captured from ${cap.appLabel}',
+      createdAt: DateTime.now(),
+    );
+    await saveTransaction(tx);
+    await dismissCapture(cap.id);
+  }
+
+  Future<void> dismissCapture(String id) async {
+    _pendingCaptures.removeWhere((c) => c.id == id);
+    notifyListeners();
+    await PacePlatform.dismissCapture(id);
+  }
+
+  Future<void> togglePrivacyBlur() async {
+    await updateSettings(
+      _settings.copyWith(privacyBlurEnabled: !_settings.privacyBlurEnabled),
+    );
   }
 
   @override
@@ -459,6 +550,356 @@ class PaceController extends ChangeNotifier {
             t.date.month == day.month &&
             t.date.day == day.day)
         .toList();
+  }
+
+  // ---- True Pace Forecasting & Cumulative Curve ----
+
+  /// Sums active recurring expense rules due strictly later in the cycle.
+  double upcomingRecurringExpensesForMonth(DateTime month) {
+    final current = now;
+    if (month.year != current.year || month.month != current.month) return 0.0;
+    final key = periodKey(current);
+    return _recurringRules
+        .where((r) =>
+            r.active &&
+            !r.isIncome &&
+            r.dayOfMonth > current.day &&
+            r.lastAppliedPeriod != key)
+        .fold(0.0, (sum, r) => sum + r.amount);
+  }
+
+  /// Weekend-vs-weekday daily spending ratio derived from history (clamped 0.6..2.8).
+  double get weekendSpendMultiplier {
+    final weekdayDays = <String, double>{};
+    final weekendDays = <String, double>{};
+    for (final tx in _transactions) {
+      if (tx.isIncome || tx.isReimbursable) continue;
+      final dKey = '${tx.date.year}-${tx.date.month}-${tx.date.day}';
+      if (tx.date.weekday >= DateTime.saturday) {
+        weekendDays[dKey] = (weekendDays[dKey] ?? 0) + tx.amount;
+      } else {
+        weekdayDays[dKey] = (weekdayDays[dKey] ?? 0) + tx.amount;
+      }
+    }
+    if (weekdayDays.length < 3 || weekendDays.isEmpty) return 1.0;
+    final avgWd =
+        weekdayDays.values.fold(0.0, (s, v) => s + v) / weekdayDays.length;
+    final avgWe =
+        weekendDays.values.fold(0.0, (s, v) => s + v) / weekendDays.length;
+    if (avgWd <= 0.01) return 1.0;
+    return (avgWe / avgWd).clamp(0.6, 2.8);
+  }
+
+  PaceForecast forecastForMonth(DateTime month) {
+    final bounds = periodBounds(month);
+    final budget = baseMonthBudget + rolloverForMonth(month);
+    final spent = spentInMonth(month);
+    final remaining = budget - spent;
+    final upcoming = upcomingRecurringExpensesForMonth(month);
+    final today = DateTime(now.year, now.month, now.day);
+    final startDay =
+        DateTime(bounds.start.year, bounds.start.month, bounds.start.day);
+    final endDay = DateTime(bounds.end.year, bounds.end.month, bounds.end.day);
+    final daysLeft = today.isBefore(startDay)
+        ? bounds.totalDays
+        : (today.isAfter(endDay) ? 0 : endDay.difference(today).inDays + 1);
+    final safeDays = math.max(1, daysLeft);
+    final recurringAwareDaily = (remaining - upcoming) / safeDays;
+
+    final elapsedDays = today.isBefore(startDay)
+        ? 0
+        : (today.isAfter(endDay)
+            ? bounds.totalDays
+            : today.difference(startDay).inDays + 1);
+    final avgElapsed = elapsedDays > 0 ? spent / elapsedDays : 0.0;
+    final weMult = weekendSpendMultiplier;
+
+    double projectedFutureVariable = 0.0;
+    DateTime? runOutDay;
+    double running = spent;
+    if (daysLeft > 1 && avgElapsed > 0) {
+      for (var i = 1; i < daysLeft; i++) {
+        final d = today.add(Duration(days: i));
+        if (d.isAfter(endDay)) break;
+        final isWe = d.weekday >= DateTime.saturday;
+        final est = avgElapsed * (isWe ? weMult : 1.0);
+        projectedFutureVariable += est;
+        running += est;
+        if (runOutDay == null && running > budget) {
+          runOutDay = d;
+        }
+      }
+    }
+
+    final projectedEnd = remaining - upcoming - projectedFutureVariable;
+    return PaceForecast(
+      upcomingRecurring: upcoming,
+      recurringAwareDailySafe: recurringAwareDaily,
+      projectedMonthEndBalance: projectedEnd,
+      projectedRunOutDay: runOutDay,
+      weekendMultiplier: weMult,
+      daysLeft: daysLeft,
+    );
+  }
+
+  List<PaceCurvePoint> paceCurveForMonth(DateTime month) {
+    final bounds = periodBounds(month);
+    final totalDays = bounds.totalDays;
+    final budget = baseMonthBudget + rolloverForMonth(month);
+    final dailyIdeal = totalDays > 0 ? budget / totalDays : 0.0;
+    final today = DateTime(now.year, now.month, now.day);
+    final txs = transactionsForMonth(month)
+        .where((t) => !t.isIncome && !t.isReimbursable)
+        .toList();
+
+    final points = <PaceCurvePoint>[];
+    double cumulative = 0.0;
+    for (var i = 0; i < totalDays; i++) {
+      final d = DateTime(bounds.start.year, bounds.start.month, bounds.start.day)
+          .add(Duration(days: i));
+      final daySpend = txs
+          .where((t) =>
+              t.date.year == d.year &&
+              t.date.month == d.month &&
+              t.date.day == d.day)
+          .fold(0.0, (s, t) => s + t.amount);
+      cumulative += daySpend;
+      points.add(
+        PaceCurvePoint(
+          day: i + 1,
+          date: d,
+          idealCumulative: dailyIdeal * (i + 1),
+          actualCumulative: cumulative,
+          isFuture: d.isAfter(today),
+        ),
+      );
+    }
+    return points;
+  }
+
+  // ---- No-Spend Streaks & Year Heatmap ----
+
+  Map<String, double> yearDailySpendMap(int year) {
+    final map = <String, double>{};
+    for (final tx in _transactions) {
+      if (tx.isIncome || tx.isReimbursable || tx.date.year != year) continue;
+      final key =
+          '${tx.date.year}-${tx.date.month.toString().padLeft(2, '0')}-${tx.date.day.toString().padLeft(2, '0')}';
+      map[key] = (map[key] ?? 0) + tx.amount;
+    }
+    return map;
+  }
+
+  int noSpendDaysInMonth(DateTime month) {
+    final today = DateTime(now.year, now.month, now.day);
+    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
+    final daily = dailySpentMapForMonth(month);
+    int count = 0;
+    for (var d = 1; d <= daysInMonth; d++) {
+      final date = DateTime(month.year, month.month, d);
+      if (date.isAfter(today)) break;
+      if ((daily[d] ?? 0) <= 0.004) count++;
+    }
+    return count;
+  }
+
+  int get currentNoSpendStreak {
+    if (_transactions.isEmpty) return 0;
+    final spentDays = <String>{};
+    for (final tx in _transactions) {
+      if (tx.isIncome || tx.isReimbursable) continue;
+      spentDays.add('${tx.date.year}-${tx.date.month}-${tx.date.day}');
+    }
+    final today = DateTime(now.year, now.month, now.day);
+    int streak = 0;
+    for (var i = 0; i < 365; i++) {
+      final d = today.subtract(Duration(days: i));
+      final key = '${d.year}-${d.month}-${d.day}';
+      if (spentDays.contains(key)) {
+        // Allow today to still be open if user hasn't spent yet
+        break;
+      }
+      streak++;
+    }
+    return streak;
+  }
+
+  // ---- Split Bills / IOU Ledger ----
+
+  List<TransactionItem> get pendingSplitTransactions => _transactions
+      .where((t) => !t.isIncome && (t.isReimbursable || t.hasUnsettledSplits))
+      .toList();
+
+  double get totalOwedToMe {
+    double sum = 0.0;
+    for (final tx in pendingSplitTransactions) {
+      if (tx.splits.isNotEmpty) {
+        sum += tx.unsettledSplitTotal;
+      } else if (tx.isReimbursable) {
+        sum += tx.amount;
+      }
+    }
+    return sum;
+  }
+
+  Future<void> settleSplit(String txId, int splitIndex) async {
+    final idx = _transactions.indexWhere((t) => t.id == txId);
+    if (idx < 0) return;
+    final tx = _transactions[idx];
+    if (splitIndex < 0 || splitIndex >= tx.splits.length) return;
+    final updatedSplits = List<ExpenseSplit>.from(tx.splits);
+    final current = updatedSplits[splitIndex];
+    updatedSplits[splitIndex] = current.copyWith(settled: !current.settled);
+    final allSettled = updatedSplits.every((s) => s.settled);
+    await saveTransaction(
+      tx.copyWith(
+        splits: updatedSplits,
+        isReimbursable: allSettled ? false : tx.isReimbursable,
+      ),
+    );
+  }
+
+  Future<void> markTransactionSettled(String txId) async {
+    final idx = _transactions.indexWhere((t) => t.id == txId);
+    if (idx < 0) return;
+    final tx = _transactions[idx];
+    final settledSplits = tx.splits.map((s) => s.copyWith(settled: true)).toList();
+    await saveTransaction(
+      tx.copyWith(
+        splits: settledSplits,
+        isReimbursable: false,
+      ),
+    );
+  }
+
+  // ---- Wrapped Recap Stats ----
+
+  WrappedStats wrappedStatsForMonth(DateTime month) {
+    final txs = transactionsForMonth(month);
+    final spent = spentInMonth(month);
+    final income = incomeInMonth(month);
+    final budget = baseMonthBudget + rolloverForMonth(month);
+    final catMap = categorySpentMap(month);
+    final label = DateFormat('MMMM yyyy').format(month);
+    return _buildWrapped(
+      label: label,
+      txs: txs,
+      totalSpent: spent,
+      totalBudget: budget,
+      totalIncome: income,
+      catMap: catMap,
+      noSpendDays: noSpendDaysInMonth(month),
+      streak: _longestNoSpendInDays(
+        periodBounds(month).start,
+        periodBounds(month).end,
+      ),
+    );
+  }
+
+  WrappedStats wrappedStatsForYear(int year) {
+    final txs = _transactions.where((t) => t.date.year == year).toList();
+    final spent = yearlyTotalSpent(year);
+    final income = txs
+        .where((t) => t.isIncome)
+        .fold(0.0, (s, t) => s + t.amount);
+    final budget = baseMonthBudget * 12;
+    final catMap = yearlyCategorySpent(year);
+    final start = DateTime(year, 1, 1);
+    final end = DateTime(year, 12, 31);
+    final today = DateTime(now.year, now.month, now.day);
+    final effectiveEnd = end.isAfter(today) ? today : end;
+    final daily = yearDailySpendMap(year);
+    int noSpend = 0;
+    for (var d = start;
+        !d.isAfter(effectiveEnd);
+        d = d.add(const Duration(days: 1))) {
+      final key =
+          '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+      if ((daily[key] ?? 0) <= 0.004) noSpend++;
+    }
+    return _buildWrapped(
+      label: '$year Wrapped',
+      txs: txs,
+      totalSpent: spent,
+      totalBudget: budget,
+      totalIncome: income,
+      catMap: catMap,
+      noSpendDays: noSpend,
+      streak: _longestNoSpendInDays(start, effectiveEnd),
+    );
+  }
+
+  int _longestNoSpendInDays(DateTime start, DateTime end) {
+    final today = DateTime(now.year, now.month, now.day);
+    final capEnd = end.isAfter(today) ? today : end;
+    final spentDays = <String>{};
+    for (final tx in _transactions) {
+      if (tx.isIncome || tx.isReimbursable) continue;
+      spentDays.add('${tx.date.year}-${tx.date.month}-${tx.date.day}');
+    }
+    var best = 0;
+    var cur = 0;
+    for (var d = DateTime(start.year, start.month, start.day);
+        !d.isAfter(capEnd);
+        d = d.add(const Duration(days: 1))) {
+      final k = '${d.year}-${d.month}-${d.day}';
+      if (spentDays.contains(k)) {
+        cur = 0;
+      } else {
+        cur++;
+        if (cur > best) best = cur;
+      }
+    }
+    return best;
+  }
+
+  WrappedStats _buildWrapped({
+    required String label,
+    required List<TransactionItem> txs,
+    required double totalSpent,
+    required double totalBudget,
+    required double totalIncome,
+    required Map<String, double> catMap,
+    required int noSpendDays,
+    required int streak,
+  }) {
+    final expenses = txs.where((t) => !t.isIncome && !t.isReimbursable).toList();
+    final merchantTotals = <String, double>{};
+    TransactionItem? biggest;
+    for (final tx in expenses) {
+      merchantTotals[tx.title] = (merchantTotals[tx.title] ?? 0) + tx.amount;
+      if (biggest == null || tx.amount > biggest.amount) {
+        biggest = tx;
+      }
+    }
+    String? topMerchant;
+    double topMerchantTotal = 0;
+    for (final e in merchantTotals.entries) {
+      if (e.value > topMerchantTotal) {
+        topMerchant = e.key;
+        topMerchantTotal = e.value;
+      }
+    }
+    final topCats = _categories
+        .map((c) => MapEntry(c, catMap[c.id] ?? 0.0))
+        .where((e) => e.value > 0)
+        .toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    return WrappedStats(
+      periodLabel: label,
+      totalSpent: totalSpent,
+      totalBudget: totalBudget,
+      totalSaved: totalBudget - totalSpent,
+      totalIncome: totalIncome,
+      entryCount: expenses.length,
+      noSpendDays: noSpendDays,
+      longestNoSpendStreak: streak,
+      topMerchant: topMerchant,
+      topMerchantTotal: topMerchantTotal,
+      biggestExpense: biggest,
+      topCategories: topCats.take(4).toList(),
+    );
   }
 
   // ---- Savings Goals ----
@@ -823,6 +1264,10 @@ class PaceController extends ChangeNotifier {
     );
     final daily = remaining / daysLeft;
 
+    final presets = frequentPresets;
+    final p1 = presets.isNotEmpty ? presets[0] : null;
+    final p2 = presets.length > 1 ? presets[1] : null;
+
     PacePlatform.updateWidget(
       monthLabel: DateFormat('MMMM').format(anchor),
       remainingText: formatMoney(remaining.abs()),
@@ -832,6 +1277,18 @@ class PaceController extends ChangeNotifier {
           : '${formatMoney(daily)} / day · $daysLeft days left',
       progressPercent: pct,
       isOver: isOver,
+      preset1Title: p1?.title,
+      preset1Amount: p1?.amount,
+      preset1CatId: p1?.categoryId,
+      preset1Display: p1 != null
+          ? '${p1.title.split(' ').first} ${formatMoney(p1.amount)}'
+          : null,
+      preset2Title: p2?.title,
+      preset2Amount: p2?.amount,
+      preset2CatId: p2?.categoryId,
+      preset2Display: p2 != null
+          ? '${p2.title.split(' ').first} ${formatMoney(p2.amount)}'
+          : null,
     );
   }
 
@@ -862,8 +1319,14 @@ class PaceController extends ChangeNotifier {
 
   // ---- Formatting ----
 
-  String formatMoney(double amount, {bool forceDecimals = false}) {
-    final cur = currency;
+  String formatMoney(
+    double amount, {
+    bool forceDecimals = false,
+    String? overrideCurrencyCode,
+  }) {
+    final cur = overrideCurrencyCode != null
+        ? CurrencyOption.byCode(overrideCurrencyCode)
+        : currency;
     final absVal = amount.abs();
     final isWhole = (absVal - absVal.roundToDouble()).abs() < 0.005;
     final useDecimals =
@@ -878,5 +1341,19 @@ class PaceController extends ChangeNotifier {
     final sign = amount < -0.004 ? '-' : '';
     final sep = cur.spaceAfter ? ' ' : '';
     return '$sign${cur.symbol}$sep$numStr';
+  }
+
+  /// Respects privacy blur toggle for on-screen money displays.
+  String displayMoney(
+    double amount, {
+    bool forceDecimals = false,
+    String? overrideCurrencyCode,
+  }) {
+    if (_settings.privacyBlurEnabled) return '••••';
+    return formatMoney(
+      amount,
+      forceDecimals: forceDecimals,
+      overrideCurrencyCode: overrideCurrencyCode,
+    );
   }
 }
