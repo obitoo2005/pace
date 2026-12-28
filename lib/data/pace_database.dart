@@ -1,16 +1,17 @@
 import 'dart:convert';
 
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../models/models.dart';
 
 abstract class PaceRepository {
   Future<List<BudgetCategory>> loadCategories();
   Future<List<TransactionItem>> loadTransactions();
+  Future<List<RecurringRule>> loadRecurringRules();
   Future<PaceSettings> loadSettings();
 
   Future<void> upsertCategory(BudgetCategory category);
@@ -20,6 +21,10 @@ abstract class PaceRepository {
   Future<void> upsertTransaction(TransactionItem transaction);
   Future<void> deleteTransaction(String id);
   Future<void> replaceAllTransactions(List<TransactionItem> transactions);
+
+  Future<void> upsertRecurringRule(RecurringRule rule);
+  Future<void> deleteRecurringRule(String id);
+  Future<void> replaceAllRecurringRules(List<RecurringRule> rules);
 
   Future<void> saveSettings(PaceSettings settings);
   Future<void> clearAllData();
@@ -32,6 +37,26 @@ class SqflitePaceRepository implements PaceRepository {
   static const _kTheme = 'pace_theme_mode';
   static const _kBudgetOverride = 'pace_budget_override';
   static const _kOnboarded = 'pace_onboarded';
+  static const _kMonthStartDay = 'pace_month_start_day';
+  static const _kRollover = 'pace_rollover_enabled';
+  static const _kGlassMode = 'pace_glass_mode';
+  static const _kBiometric = 'pace_biometric_lock';
+
+  Future<void> _createRecurringTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS recurring_rules (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        amount REAL NOT NULL,
+        is_income INTEGER NOT NULL DEFAULT 0,
+        category_id TEXT,
+        day_of_month INTEGER NOT NULL DEFAULT 1,
+        note TEXT NOT NULL DEFAULT '',
+        active INTEGER NOT NULL DEFAULT 1,
+        last_applied_period TEXT
+      )
+    ''');
+  }
 
   Future<Database> _getDb() async {
     if (_db != null) return _db!;
@@ -39,7 +64,7 @@ class SqflitePaceRepository implements PaceRepository {
     final dbPath = p.join(dir, 'pace_v1.db');
     _db = await openDatabase(
       dbPath,
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE categories (
@@ -67,6 +92,12 @@ class SqflitePaceRepository implements PaceRepository {
             'CREATE INDEX idx_transactions_date ON transactions(date DESC)');
         await db.execute(
             'CREATE INDEX idx_transactions_cat ON transactions(category_id)');
+        await _createRecurringTable(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await _createRecurringTable(db);
+        }
       },
     );
     return _db!;
@@ -75,7 +106,8 @@ class SqflitePaceRepository implements PaceRepository {
   @override
   Future<List<BudgetCategory>> loadCategories() async {
     final db = await _getDb();
-    final rows = await db.query('categories', orderBy: 'sort_order ASC, name ASC');
+    final rows =
+        await db.query('categories', orderBy: 'sort_order ASC, name ASC');
     return rows.map(BudgetCategory.fromMap).toList();
   }
 
@@ -90,6 +122,16 @@ class SqflitePaceRepository implements PaceRepository {
   }
 
   @override
+  Future<List<RecurringRule>> loadRecurringRules() async {
+    final db = await _getDb();
+    final rows = await db.query(
+      'recurring_rules',
+      orderBy: 'day_of_month ASC, title ASC',
+    );
+    return rows.map(RecurringRule.fromMap).toList();
+  }
+
+  @override
   Future<PaceSettings> loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
     final currencyCode = prefs.getString(_kCurrency) ?? 'USD';
@@ -98,14 +140,27 @@ class SqflitePaceRepository implements PaceRepository {
         ? prefs.getDouble(_kBudgetOverride)
         : null;
     final onboarded = prefs.getBool(_kOnboarded) ?? false;
+    final monthStartDay = (prefs.getInt(_kMonthStartDay) ?? 1).clamp(1, 28);
+    final rollover = prefs.getBool(_kRollover) ?? false;
+    final glassIdx = prefs.getInt(_kGlassMode) ?? GlassMode.auto.index;
+    final biometric = prefs.getBool(_kBiometric) ?? false;
+
     final mode = themeIndex >= 0 && themeIndex < ThemeMode.values.length
         ? ThemeMode.values[themeIndex]
         : ThemeMode.system;
+    final glassMode = glassIdx >= 0 && glassIdx < GlassMode.values.length
+        ? GlassMode.values[glassIdx]
+        : GlassMode.auto;
+
     return PaceSettings(
       currencyCode: currencyCode,
       themeMode: mode,
       monthlyBudgetOverride: budgetOverride,
       hasCompletedOnboarding: onboarded,
+      monthStartDay: monthStartDay,
+      rolloverEnabled: rollover,
+      glassMode: glassMode,
+      biometricLockEnabled: biometric,
     );
   }
 
@@ -125,6 +180,12 @@ class SqflitePaceRepository implements PaceRepository {
     await db.transaction((txn) async {
       await txn.update(
         'transactions',
+        {'category_id': null},
+        where: 'category_id = ?',
+        whereArgs: [categoryId],
+      );
+      await txn.update(
+        'recurring_rules',
         {'category_id': null},
         where: 'category_id = ?',
         whereArgs: [categoryId],
@@ -177,11 +238,42 @@ class SqflitePaceRepository implements PaceRepository {
   }
 
   @override
+  Future<void> upsertRecurringRule(RecurringRule rule) async {
+    final db = await _getDb();
+    await db.insert(
+      'recurring_rules',
+      rule.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  @override
+  Future<void> deleteRecurringRule(String id) async {
+    final db = await _getDb();
+    await db.delete('recurring_rules', where: 'id = ?', whereArgs: [id]);
+  }
+
+  @override
+  Future<void> replaceAllRecurringRules(List<RecurringRule> rules) async {
+    final db = await _getDb();
+    await db.transaction((txn) async {
+      await txn.delete('recurring_rules');
+      for (final r in rules) {
+        await txn.insert('recurring_rules', r.toMap());
+      }
+    });
+  }
+
+  @override
   Future<void> saveSettings(PaceSettings settings) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kCurrency, settings.currencyCode);
     await prefs.setInt(_kTheme, settings.themeMode.index);
     await prefs.setBool(_kOnboarded, settings.hasCompletedOnboarding);
+    await prefs.setInt(_kMonthStartDay, settings.monthStartDay);
+    await prefs.setBool(_kRollover, settings.rolloverEnabled);
+    await prefs.setInt(_kGlassMode, settings.glassMode.index);
+    await prefs.setBool(_kBiometric, settings.biometricLockEnabled);
     if (settings.monthlyBudgetOverride != null) {
       await prefs.setDouble(_kBudgetOverride, settings.monthlyBudgetOverride!);
     } else {
@@ -194,6 +286,7 @@ class SqflitePaceRepository implements PaceRepository {
     final db = await _getDb();
     await db.transaction((txn) async {
       await txn.delete('transactions');
+      await txn.delete('recurring_rules');
       await txn.delete('categories');
     });
   }
@@ -203,13 +296,16 @@ class MemoryPaceRepository implements PaceRepository {
   MemoryPaceRepository({
     List<BudgetCategory>? initialCategories,
     List<TransactionItem>? initialTransactions,
+    List<RecurringRule>? initialRecurringRules,
     PaceSettings? initialSettings,
   })  : _categories = List.of(initialCategories ?? []),
         _transactions = List.of(initialTransactions ?? []),
+        _recurring = List.of(initialRecurringRules ?? []),
         _settings = initialSettings ?? const PaceSettings();
 
   List<BudgetCategory> _categories;
   List<TransactionItem> _transactions;
+  List<RecurringRule> _recurring;
   PaceSettings _settings;
 
   @override
@@ -218,6 +314,9 @@ class MemoryPaceRepository implements PaceRepository {
   @override
   Future<List<TransactionItem>> loadTransactions() async =>
       List.of(_transactions);
+
+  @override
+  Future<List<RecurringRule>> loadRecurringRules() async => List.of(_recurring);
 
   @override
   Future<PaceSettings> loadSettings() async => _settings;
@@ -238,6 +337,10 @@ class MemoryPaceRepository implements PaceRepository {
     _transactions = _transactions
         .map((t) =>
             t.categoryId == categoryId ? t.copyWith(clearCategory: true) : t)
+        .toList();
+    _recurring = _recurring
+        .map((r) =>
+            r.categoryId == categoryId ? r.copyWith(clearCategory: true) : r)
         .toList();
   }
 
@@ -268,6 +371,26 @@ class MemoryPaceRepository implements PaceRepository {
   }
 
   @override
+  Future<void> upsertRecurringRule(RecurringRule rule) async {
+    final i = _recurring.indexWhere((r) => r.id == rule.id);
+    if (i >= 0) {
+      _recurring[i] = rule;
+    } else {
+      _recurring.add(rule);
+    }
+  }
+
+  @override
+  Future<void> deleteRecurringRule(String id) async {
+    _recurring.removeWhere((r) => r.id == id);
+  }
+
+  @override
+  Future<void> replaceAllRecurringRules(List<RecurringRule> rules) async {
+    _recurring = List.of(rules);
+  }
+
+  @override
   Future<void> saveSettings(PaceSettings settings) async {
     _settings = settings;
   }
@@ -276,6 +399,7 @@ class MemoryPaceRepository implements PaceRepository {
   Future<void> clearAllData() async {
     _categories.clear();
     _transactions.clear();
+    _recurring.clear();
   }
 }
 
@@ -305,17 +429,60 @@ class PaceExportHelper {
   static String toJson(
     List<BudgetCategory> categories,
     List<TransactionItem> transactions,
+    List<RecurringRule> recurringRules,
     PaceSettings settings,
   ) {
     return const JsonEncoder.withIndent('  ').convert({
       'app': 'Pace',
-      'version': 1,
+      'version': 2,
       'exportedAt': DateTime.now().toIso8601String(),
       'currencyCode': settings.currencyCode,
       'monthlyBudgetOverride': settings.monthlyBudgetOverride,
+      'monthStartDay': settings.monthStartDay,
+      'rolloverEnabled': settings.rolloverEnabled,
       'categories': categories.map((c) => c.toMap()).toList(),
       'transactions': transactions.map((t) => t.toMap()).toList(),
+      'recurringRules': recurringRules.map((r) => r.toMap()).toList(),
     });
+  }
+
+  static PaceBackupData parseJsonBackup(String raw) {
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Invalid backup format.');
+    }
+    if (decoded['app'] != 'Pace') {
+      throw const FormatException('This file is not a Pace backup.');
+    }
+
+    final catList = (decoded['categories'] as List<dynamic>? ?? [])
+        .cast<Map<String, dynamic>>()
+        .map(BudgetCategory.fromMap)
+        .toList();
+    final txList = (decoded['transactions'] as List<dynamic>? ?? [])
+        .cast<Map<String, dynamic>>()
+        .map(TransactionItem.fromMap)
+        .toList();
+    final recList = (decoded['recurringRules'] as List<dynamic>? ?? [])
+        .cast<Map<String, dynamic>>()
+        .map(RecurringRule.fromMap)
+        .toList();
+
+    final overrideRaw = decoded['monthlyBudgetOverride'];
+    return PaceBackupData(
+      categories: catList,
+      transactions: txList,
+      recurringRules: recList,
+      currencyCode: (decoded['currencyCode'] as String?) ?? 'USD',
+      monthlyBudgetOverride:
+          overrideRaw is num ? overrideRaw.toDouble() : null,
+      monthStartDay: decoded['monthStartDay'] is num
+          ? (decoded['monthStartDay'] as num).toInt().clamp(1, 28)
+          : null,
+      rolloverEnabled: decoded['rolloverEnabled'] is bool
+          ? decoded['rolloverEnabled'] as bool
+          : null,
+    );
   }
 
   static String _csvEscape(String value) {
@@ -373,7 +540,6 @@ List<TransactionItem> buildSampleTransactions(DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
   DateTime d(int daysAgo, [int hour = 12]) {
     final candidate = today.subtract(Duration(days: daysAgo));
-    // Clamp inside current month when possible so current-month summary looks rich.
     if (candidate.month == now.month && candidate.year == now.year) {
       return DateTime(candidate.year, candidate.month, candidate.day, hour);
     }

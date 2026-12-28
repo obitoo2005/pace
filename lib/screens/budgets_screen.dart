@@ -1,10 +1,11 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/models.dart';
 import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
 import '../widgets/pace_widgets.dart';
+import 'recurring_screen.dart';
 
 class BudgetsScreen extends StatelessWidget {
   const BudgetsScreen({super.key, required this.controller});
@@ -27,7 +28,7 @@ class BudgetsScreen extends StatelessWidget {
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 110),
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 130),
           children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -71,12 +72,17 @@ class BudgetsScreen extends StatelessWidget {
                 final isOver = left < -0.004;
                 final pct =
                     cat.monthlyLimit > 0 ? spent / cat.monthlyLimit : 0.0;
-                final barColor =
-                    isOver ? c.danger : cat.swatch.accent(c.isDark);
+                final isNear = !isOver && pct >= 0.85;
+                final barColor = isOver
+                    ? c.danger
+                    : (isNear ? c.amber : cat.swatch.accent(c.isDark));
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 14),
                   child: PaceCard(
                     padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+                    borderColor: isNear
+                        ? c.amber.withValues(alpha: 0.4)
+                        : (isOver ? c.danger.withValues(alpha: 0.35) : null),
                     onTap: () => _openCategoryEditor(context, cat),
                     child: Column(
                       children: [
@@ -102,9 +108,14 @@ class BudgetsScreen extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    '${controller.formatMoney(spent)} / ${controller.formatMoney(cat.monthlyLimit)}',
+                                    isNear
+                                        ? '${controller.formatMoney(spent)} / ${controller.formatMoney(cat.monthlyLimit)} · Near limit'
+                                        : '${controller.formatMoney(spent)} / ${controller.formatMoney(cat.monthlyLimit)}',
                                     style: PaceTheme.tabular(
-                                      t.bodySmall!.copyWith(fontSize: 12.5),
+                                      t.bodySmall!.copyWith(
+                                        fontSize: 12.5,
+                                        color: isNear ? c.amber : c.muted,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -119,7 +130,9 @@ class BudgetsScreen extends StatelessWidget {
                                   fontFamily: PaceTheme.fontFamily,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
-                                  color: isOver ? c.danger : c.ink,
+                                  color: isOver
+                                      ? c.danger
+                                      : (isNear ? c.amber : c.ink),
                                 ),
                               ),
                             ),
@@ -139,21 +152,52 @@ class BudgetsScreen extends StatelessWidget {
 
             const SizedBox(height: 6),
             Center(
-              child: TextButton.icon(
-                onPressed: () => _openCategoryEditor(context, null),
-                icon: Icon(Icons.add_rounded, size: 19, color: c.ink),
-                label: Text(
-                  'Add category',
-                  style: t.titleSmall?.copyWith(color: c.ink),
-                ),
-                style: TextButton.styleFrom(
-                  backgroundColor: c.surfaceSubtle,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 12,
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                alignment: WrapAlignment.center,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => _openCategoryEditor(context, null),
+                    icon: Icon(Icons.add_rounded, size: 19, color: c.ink),
+                    label: Text(
+                      'Add category',
+                      style: t.titleSmall?.copyWith(color: c.ink),
+                    ),
+                    style: TextButton.styleFrom(
+                      backgroundColor: c.surfaceSubtle,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 12,
+                      ),
+                      shape: const StadiumBorder(),
+                    ),
                   ),
-                  shape: const StadiumBorder(),
-                ),
+                  TextButton.icon(
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              RecurringScreen(controller: controller),
+                        ),
+                      );
+                    },
+                    icon: Icon(Icons.autorenew_rounded, size: 18, color: c.sage),
+                    label: Text(
+                      'Recurring',
+                      style: t.titleSmall?.copyWith(color: c.sage),
+                    ),
+                    style: TextButton.styleFrom(
+                      backgroundColor: c.sageMist,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 12,
+                      ),
+                      shape: const StadiumBorder(),
+                    ),
+                  ),
+                ],
               ),
             ),
 

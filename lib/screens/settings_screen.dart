@@ -1,14 +1,18 @@
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:local_auth/local_auth.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../data/pace_database.dart';
 import '../models/models.dart';
 import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
 import '../widgets/pace_widgets.dart';
+import 'recurring_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.controller});
@@ -19,12 +23,17 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.pace;
     final t = Theme.of(context).textTheme;
-    final settings = controller.settings;
 
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
         final s = controller.settings;
+        final glassStatus = s.glassMode == GlassMode.auto
+            ? (controller.androidSdkInt >= 31
+                ? 'Auto (On · API ${controller.androidSdkInt})'
+                : 'Auto (Matte)')
+            : (s.glassMode == GlassMode.on ? 'On' : 'Off');
+
         return Scaffold(
           backgroundColor: c.background,
           appBar: AppBar(
@@ -38,7 +47,7 @@ class SettingsScreen extends StatelessWidget {
             physics: const BouncingScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(24, 12, 24, 48),
             children: [
-              Text('PREFERENCES', style: t.labelSmall),
+              Text('BUDGET', style: t.labelSmall),
               const SizedBox(height: 10),
               PaceCard(
                 padding: EdgeInsets.zero,
@@ -60,11 +69,55 @@ class SettingsScreen extends StatelessWidget {
                       onTap: () => _editBudgetCap(context),
                     ),
                     Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.calendar_today_outlined,
+                      title: 'Budget reset day',
+                      trailing: s.monthStartDay == 1
+                          ? '1st (calendar)'
+                          : 'Day ${s.monthStartDay}',
+                      onTap: () => _pickResetDay(context),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.autorenew_rounded,
+                      title: 'Recurring bills',
+                      trailing: controller.recurringRules.isEmpty
+                          ? 'None'
+                          : '${controller.recurringRules.length}',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              RecurringScreen(controller: controller),
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsToggleRow(
+                      icon: Icons.trending_flat_rounded,
+                      title: 'Roll over unused balance',
+                      subtitle: 'Carries positive leftover into next cycle',
+                      value: s.rolloverEnabled,
+                      onChanged: (v) => controller.updateSettings(
+                        s.copyWith(rolloverEnabled: v),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 26),
+
+              Text('LOOK & SECURITY', style: t.labelSmall),
+              const SizedBox(height: 10),
+              PaceCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
                     Padding(
                       padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
                       child: Row(
                         children: [
-                          Icon(Icons.palette_outlined, size: 20, color: c.muted),
+                          Icon(Icons.palette_outlined,
+                              size: 20, color: c.muted),
                           const SizedBox(width: 16),
                           Expanded(child: Text('Theme', style: t.bodyLarge)),
                           PaceSegmentedToggle(
@@ -80,12 +133,55 @@ class SettingsScreen extends StatelessWidget {
                                       ? ThemeMode.light
                                       : ThemeMode.dark);
                               controller.updateSettings(
-                                settings.copyWith(themeMode: nextMode),
+                                s.copyWith(themeMode: nextMode),
                               );
                             },
                           ),
                         ],
                       ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.blur_on_rounded,
+                                  size: 20, color: c.muted),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: Text('Liquid Glass', style: t.bodyLarge),
+                              ),
+                              PaceSegmentedToggle(
+                                options: const ['Auto', 'On', 'Off'],
+                                compact: true,
+                                selectedIndex: s.glassMode.index,
+                                onChanged: (idx) => controller.updateSettings(
+                                  s.copyWith(
+                                      glassMode: GlassMode.values[idx]),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.only(left: 36, top: 4),
+                            child: Text(
+                              'Android 12+ frosted chrome · $glassStatus',
+                              style: t.bodySmall?.copyWith(fontSize: 11.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsToggleRow(
+                      icon: Icons.fingerprint_rounded,
+                      title: 'App lock',
+                      subtitle: 'Require biometrics or device PIN',
+                      value: s.biometricLockEnabled,
+                      onChanged: (v) => _toggleBiometricLock(context, v),
                     ),
                   ],
                 ),
@@ -113,6 +209,13 @@ class SettingsScreen extends StatelessWidget {
                     ),
                     Divider(height: 1, indent: 56, color: c.divider),
                     _SettingsRow(
+                      icon: Icons.restore_rounded,
+                      title: 'Restore JSON backup',
+                      trailing: 'Import',
+                      onTap: () => _importJsonBackup(context),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
                       icon: Icons.auto_awesome_outlined,
                       title: 'Load sample data',
                       trailing: '',
@@ -135,7 +238,7 @@ class SettingsScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     Text(
-                      'Pace · v1.0.0',
+                      'Pace · v1.1.0',
                       style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 4),
@@ -150,6 +253,120 @@ class SettingsScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  Future<void> _toggleBiometricLock(BuildContext context, bool enable) async {
+    final s = controller.settings;
+    if (!enable) {
+      await controller.updateSettings(s.copyWith(biometricLockEnabled: false));
+      return;
+    }
+    try {
+      final auth = LocalAuthentication();
+      final supported = await auth.isDeviceSupported();
+      if (!supported) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+                content: Text('No screen lock or biometrics set on device')),
+          );
+        }
+        return;
+      }
+      final ok = await auth.authenticate(
+        localizedReason: 'Confirm to enable Pace app lock',
+        persistAcrossBackgrounding: true,
+      );
+      if (ok) {
+        await controller.updateSettings(s.copyWith(biometricLockEnabled: true));
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not enable lock: $e')),
+        );
+      }
+    }
+  }
+
+  void _pickResetDay(BuildContext context) {
+    final c = context.pace;
+    final t = Theme.of(context).textTheme;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: c.divider,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text('Budget reset day', style: t.headlineSmall),
+              const SizedBox(height: 6),
+              Text(
+                'Pick your payday or keep 1st for calendar months.',
+                style: t.bodySmall,
+              ),
+              const SizedBox(height: 16),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 7,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                ),
+                itemCount: 28,
+                itemBuilder: (_, i) {
+                  final day = i + 1;
+                  final active = controller.settings.monthStartDay == day;
+                  return Material(
+                    color: active ? c.ink : c.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        controller.updateSettings(
+                          controller.settings.copyWith(monthStartDay: day),
+                        );
+                        Navigator.pop(ctx);
+                      },
+                      child: Center(
+                        child: Text(
+                          '$day',
+                          style: PaceTheme.tabular(
+                            TextStyle(
+                              fontFamily: PaceTheme.fontFamily,
+                              fontSize: 13.5,
+                              fontWeight:
+                                  active ? FontWeight.w700 : FontWeight.w500,
+                              color: active ? c.background : c.ink,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -320,6 +537,65 @@ class SettingsScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _importJsonBackup(BuildContext context) async {
+    try {
+      final file = await FilePicker.pickFile(
+        dialogTitle: 'Select Pace JSON backup',
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+      );
+      if (file == null || file.path == null) return;
+      final raw = await File(file.path!).readAsString();
+      final backup = PaceExportHelper.parseJsonBackup(raw);
+      if (!context.mounted) return;
+      final c = context.pace;
+      final t = Theme.of(context).textTheme;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: c.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          title: Text('Restore backup?', style: t.headlineSmall),
+          content: Text(
+            'Found ${backup.categories.length} categories, ${backup.transactions.length} transactions, and ${backup.recurringRules.length} recurring rules.\n\nThis will replace current data.',
+            style: t.bodyMedium?.copyWith(color: c.muted),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text('Cancel', style: TextStyle(color: c.muted)),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: c.ink,
+                foregroundColor: c.background,
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Restore'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true) {
+        await controller.restoreFromBackup(backup);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Backup restored successfully')),
+          );
+        }
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not restore backup: $e')),
+        );
+      }
+    }
+  }
+
   void _confirmSampleData(BuildContext context) {
     final c = context.pace;
     final t = Theme.of(context).textTheme;
@@ -330,7 +606,7 @@ class SettingsScreen extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         title: Text('Load sample data?', style: t.headlineSmall),
         content: Text(
-          'Replaces current data with clean sample categories and December-style spending so you can explore Pace.',
+          'Replaces current data with clean sample categories and spending so you can explore Pace.',
           style: t.bodyMedium?.copyWith(color: c.muted),
         ),
         actions: [
@@ -370,7 +646,7 @@ class SettingsScreen extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         title: Text('Clear all transactions?', style: t.headlineSmall),
         content: Text(
-          'This removes every logged expense and income entry. Your categories stay intact.',
+          'This removes every logged expense and recurring rule. Your categories stay intact.',
           style: t.bodyMedium?.copyWith(color: c.muted),
         ),
         actions: [
@@ -444,7 +720,14 @@ class _SettingsRow extends StatelessWidget {
               ),
             ),
             if (trailing.isNotEmpty) ...[
-              Text(trailing, style: t.bodySmall),
+              Flexible(
+                child: Text(
+                  trailing,
+                  style: t.bodySmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
               const SizedBox(width: 4),
             ],
             Icon(
@@ -454,6 +737,58 @@ class _SettingsRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SettingsToggleRow extends StatelessWidget {
+  const _SettingsToggleRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pace;
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: c.muted),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: t.bodyLarge),
+                const SizedBox(height: 1),
+                Text(subtitle, style: t.bodySmall?.copyWith(fontSize: 11.5)),
+              ],
+            ),
+          ),
+          Transform.scale(
+            scale: 0.85,
+            child: Switch(
+              value: value,
+              activeTrackColor: c.sage,
+              onChanged: (v) {
+                HapticFeedback.selectionClick();
+                onChanged(v);
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

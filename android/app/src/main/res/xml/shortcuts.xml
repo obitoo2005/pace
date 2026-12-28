@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add_expense"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_input_add"
+        android:shortcutShortLabel="@string/shortcut_add_expense"
+        android:shortcutLongLabel="@string/shortcut_add_expense">
+        <intent
+            android:action="app.pace.budget.ACTION_ADD_EXPENSE"
+            android:targetPackage="app.pace.budget"
+            android:targetClass="app.pace.pace.MainActivity" />
+    </shortcut>
+</shortcuts>

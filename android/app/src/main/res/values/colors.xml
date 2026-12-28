@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="launch_bg">#FAF9F7</color>
+    <color name="widget_bg">#FFFFFF</color>
+    <color name="widget_border">#EAE6DE</color>
+    <color name="widget_ink">#1F2421</color>
+    <color name="widget_muted">#8A8984</color>
+    <color name="widget_sage">#5E8E75</color>
+    <color name="widget_danger">#C85F4F</color>
+    <color name="widget_track">#EBE8E1</color>
+    <color name="widget_add_bg">#1F2421</color>
+    <color name="widget_add_fg">#FAF9F7</color>
 </resources>

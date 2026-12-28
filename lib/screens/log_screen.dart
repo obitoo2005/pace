@@ -211,7 +211,7 @@ class _LogScreenState extends State<LogScreen> {
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 110),
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 130),
                 sliver: SliverList.builder(
                   itemCount: groups.length,
                   itemBuilder: (context, gIdx) {

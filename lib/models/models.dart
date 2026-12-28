@@ -238,6 +238,84 @@ class TransactionItem {
       );
 }
 
+class RecurringRule {
+  const RecurringRule({
+    required this.id,
+    required this.title,
+    required this.amount,
+    required this.isIncome,
+    required this.categoryId,
+    required this.dayOfMonth,
+    this.note = '',
+    this.active = true,
+    this.lastAppliedPeriod,
+  });
+
+  final String id;
+  final String title;
+  final double amount;
+  final bool isIncome;
+  final String? categoryId;
+  final int dayOfMonth; // 1..28
+  final String note;
+  final bool active;
+  final String? lastAppliedPeriod; // e.g. '2026-12'
+
+  RecurringRule copyWith({
+    String? id,
+    String? title,
+    double? amount,
+    bool? isIncome,
+    String? categoryId,
+    bool clearCategory = false,
+    int? dayOfMonth,
+    String? note,
+    bool? active,
+    String? lastAppliedPeriod,
+    bool clearLastApplied = false,
+  }) {
+    return RecurringRule(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      amount: amount ?? this.amount,
+      isIncome: isIncome ?? this.isIncome,
+      categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
+      dayOfMonth: dayOfMonth ?? this.dayOfMonth,
+      note: note ?? this.note,
+      active: active ?? this.active,
+      lastAppliedPeriod: clearLastApplied
+          ? null
+          : (lastAppliedPeriod ?? this.lastAppliedPeriod),
+    );
+  }
+
+  Map<String, Object?> toMap() => {
+        'id': id,
+        'title': title,
+        'amount': amount,
+        'is_income': isIncome ? 1 : 0,
+        'category_id': categoryId,
+        'day_of_month': dayOfMonth.clamp(1, 28),
+        'note': note,
+        'active': active ? 1 : 0,
+        'last_applied_period': lastAppliedPeriod,
+      };
+
+  factory RecurringRule.fromMap(Map<String, Object?> map) => RecurringRule(
+        id: map['id'] as String,
+        title: map['title'] as String,
+        amount: (map['amount'] as num).toDouble(),
+        isIncome: ((map['is_income'] as num?)?.toInt() ?? 0) == 1,
+        categoryId: map['category_id'] as String?,
+        dayOfMonth: ((map['day_of_month'] as num?)?.toInt() ?? 1).clamp(1, 28),
+        note: (map['note'] as String?) ?? '',
+        active: ((map['active'] as num?)?.toInt() ?? 1) == 1,
+        lastAppliedPeriod: map['last_applied_period'] as String?,
+      );
+}
+
+enum GlassMode { auto, on, off }
+
 class CurrencyOption {
   const CurrencyOption(this.code, this.symbol, this.label,
       {this.decimals = 2, this.spaceAfter = false});
@@ -277,12 +355,20 @@ class PaceSettings {
     this.themeMode = ThemeMode.system,
     this.monthlyBudgetOverride,
     this.hasCompletedOnboarding = false,
+    this.monthStartDay = 1,
+    this.rolloverEnabled = false,
+    this.glassMode = GlassMode.auto,
+    this.biometricLockEnabled = false,
   });
 
   final String currencyCode;
   final ThemeMode themeMode;
   final double? monthlyBudgetOverride;
   final bool hasCompletedOnboarding;
+  final int monthStartDay; // 1..28
+  final bool rolloverEnabled;
+  final GlassMode glassMode;
+  final bool biometricLockEnabled;
 
   CurrencyOption get currency => CurrencyOption.byCode(currencyCode);
 
@@ -292,6 +378,10 @@ class PaceSettings {
     double? monthlyBudgetOverride,
     bool clearBudgetOverride = false,
     bool? hasCompletedOnboarding,
+    int? monthStartDay,
+    bool? rolloverEnabled,
+    GlassMode? glassMode,
+    bool? biometricLockEnabled,
   }) {
     return PaceSettings(
       currencyCode: currencyCode ?? this.currencyCode,
@@ -301,8 +391,33 @@ class PaceSettings {
           : (monthlyBudgetOverride ?? this.monthlyBudgetOverride),
       hasCompletedOnboarding:
           hasCompletedOnboarding ?? this.hasCompletedOnboarding,
+      monthStartDay: (monthStartDay ?? this.monthStartDay).clamp(1, 28),
+      rolloverEnabled: rolloverEnabled ?? this.rolloverEnabled,
+      glassMode: glassMode ?? this.glassMode,
+      biometricLockEnabled:
+          biometricLockEnabled ?? this.biometricLockEnabled,
     );
   }
+}
+
+class PaceBackupData {
+  const PaceBackupData({
+    required this.categories,
+    required this.transactions,
+    required this.recurringRules,
+    required this.currencyCode,
+    this.monthlyBudgetOverride,
+    this.monthStartDay,
+    this.rolloverEnabled,
+  });
+
+  final List<BudgetCategory> categories;
+  final List<TransactionItem> transactions;
+  final List<RecurringRule> recurringRules;
+  final String currencyCode;
+  final double? monthlyBudgetOverride;
+  final int? monthStartDay;
+  final bool? rolloverEnabled;
 }
 
 class DayLogGroup {
@@ -329,4 +444,19 @@ class MonthBarPoint {
   final int month;
   final double spent;
   final double budget;
+}
+
+class PeriodBounds {
+  const PeriodBounds({required this.start, required this.end});
+
+  final DateTime start; // inclusive, 00:00:00
+  final DateTime end; // inclusive, 23:59:59.999
+
+  bool contains(DateTime d) => !d.isBefore(start) && !d.isAfter(end);
+
+  int get totalDays =>
+      DateTime(end.year, end.month, end.day)
+          .difference(DateTime(start.year, start.month, start.day))
+          .inDays +
+      1;
 }

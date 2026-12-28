@@ -1,13 +1,16 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:local_auth/local_auth.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'screens/add_expense_sheet.dart';
 import 'screens/budgets_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/lock_screen.dart';
 import 'screens/log_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/summary_screen.dart';
+import 'services/pace_platform.dart';
 import 'state/pace_controller.dart';
 import 'theme/pace_theme.dart';
 import 'widgets/pace_widgets.dart';
@@ -20,22 +23,95 @@ Future<void> main() async {
   runApp(PaceApp(controller: controller));
 }
 
-class PaceApp extends StatelessWidget {
+class PaceApp extends StatefulWidget {
   const PaceApp({super.key, required this.controller});
 
   final PaceController controller;
 
   @override
+  State<PaceApp> createState() => _PaceAppState();
+}
+
+class _PaceAppState extends State<PaceApp> with WidgetsBindingObserver {
+  final LocalAuthentication _auth = LocalAuthentication();
+  bool _unlocked = false;
+  bool _authBusy = false;
+  String? _authError;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _unlocked = !widget.controller.settings.biometricLockEnabled;
+    if (!_unlocked) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _authenticate());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused &&
+        widget.controller.settings.biometricLockEnabled) {
+      setState(() {
+        _unlocked = false;
+        _authError = null;
+      });
+    } else if (state == AppLifecycleState.resumed &&
+        widget.controller.settings.biometricLockEnabled &&
+        !_unlocked &&
+        !_authBusy) {
+      _authenticate();
+    }
+  }
+
+  Future<void> _authenticate() async {
+    if (_authBusy) return;
+    setState(() {
+      _authBusy = true;
+      _authError = null;
+    });
+    try {
+      final ok = await _auth.authenticate(
+        localizedReason: 'Unlock Pace to view your budget',
+        persistAcrossBackgrounding: true,
+      );
+      if (mounted) {
+        setState(() {
+          _unlocked = ok;
+          _authError = ok ? null : 'Authentication cancelled';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _unlocked = false;
+          _authError = 'Tap Unlock to try again';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _authBusy = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: controller,
+      listenable: widget.controller,
       builder: (context, _) {
+        final lockActive =
+            widget.controller.settings.biometricLockEnabled && !_unlocked;
         return MaterialApp(
           title: 'Pace',
           debugShowCheckedModeBanner: false,
           theme: PaceTheme.build(PaceColors.light),
           darkTheme: PaceTheme.build(PaceColors.dark),
-          themeMode: controller.settings.themeMode,
+          themeMode: widget.controller.settings.themeMode,
           builder: (context, child) {
             final isDark = Theme.of(context).brightness == Brightness.dark;
             return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -43,11 +119,17 @@ class PaceApp extends StatelessWidget {
               child: child ?? const SizedBox.shrink(),
             );
           },
-          home: !controller.isReady
+          home: !widget.controller.isReady
               ? const _SplashView()
-              : (!controller.settings.hasCompletedOnboarding
-                  ? OnboardingScreen(controller: controller)
-                  : PaceShell(controller: controller)),
+              : (lockActive
+                  ? LockScreen(
+                      onUnlock: _authenticate,
+                      busy: _authBusy,
+                      errorMessage: _authError,
+                    )
+                  : (!widget.controller.settings.hasCompletedOnboarding
+                      ? OnboardingScreen(controller: widget.controller)
+                      : PaceShell(controller: widget.controller))),
         );
       },
     );
@@ -88,6 +170,36 @@ class PaceShell extends StatefulWidget {
 class _PaceShellState extends State<PaceShell> {
   int _tab = 0;
   String? _logFilterCategoryId;
+  bool _sheetOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    PacePlatform.setActionHandler(_handlePlatformAction);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final action = await PacePlatform.consumeLaunchAction();
+      if (action != null && mounted) _handlePlatformAction(action);
+    });
+  }
+
+  @override
+  void dispose() {
+    PacePlatform.setActionHandler(null);
+    super.dispose();
+  }
+
+  void _handlePlatformAction(String action) {
+    if (action == 'add_expense' && !_sheetOpen && mounted) {
+      setState(() => _tab = 0);
+      _openAddExpense();
+    }
+  }
+
+  Future<void> _openAddExpense() async {
+    _sheetOpen = true;
+    await showAddExpenseSheet(context, controller: widget.controller);
+    _sheetOpen = false;
+  }
 
   void _openSettings() {
     Navigator.of(context).push(
@@ -113,10 +225,7 @@ class _PaceShellState extends State<PaceShell> {
         onOpenSettings: _openSettings,
         onOpenBudgets: () => setState(() => _tab = 1),
         onOpenLogForCategory: _openLog,
-        onAddExpense: () => showAddExpenseSheet(
-          context,
-          controller: widget.controller,
-        ),
+        onAddExpense: _openAddExpense,
       ),
       BudgetsScreen(controller: widget.controller),
       LogScreen(
@@ -128,6 +237,8 @@ class _PaceShellState extends State<PaceShell> {
 
     return Scaffold(
       backgroundColor: c.background,
+      // Lets content scroll seamlessly underneath the floating Liquid Glass capsule bar!
+      extendBody: true,
       body: AnimatedSwitcher(
         duration: const Duration(milliseconds: 220),
         switchInCurve: Curves.easeOutCubic,
@@ -143,6 +254,7 @@ class _PaceShellState extends State<PaceShell> {
       ),
       bottomNavigationBar: PaceBottomBar(
         currentIndex: _tab,
+        glassEnabled: widget.controller.shouldUseLiquidGlass,
         onTap: (index) {
           setState(() {
             if (index == 2 && _tab != 2) {

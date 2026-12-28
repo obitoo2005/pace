@@ -36,7 +36,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 110),
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 130),
           children: [
             Text('Summary', style: t.headlineMedium),
             const SizedBox(height: 16),

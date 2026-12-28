@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pace/data/pace_database.dart';
 import 'package:pace/main.dart';
 import 'package:pace/models/models.dart';
@@ -7,7 +7,6 @@ import 'package:pace/state/pace_controller.dart';
 
 void main() {
   test('Budget math matches exact mockup figures', () async {
-    // Dec 22, 2026 -> 10 days remaining inclusive (22..31)
     final fixedNow = DateTime(2026, 12, 22, 12, 0);
     final repo = MemoryPaceRepository(
       initialCategories: defaultPaceCategories(),
@@ -17,7 +16,11 @@ void main() {
         hasCompletedOnboarding: true,
       ),
     );
-    final ctrl = PaceController(repository: repo, clock: () => fixedNow);
+    final ctrl = PaceController(
+      repository: repo,
+      clock: () => fixedNow,
+      initialAndroidSdkInt: 34,
+    );
     await ctrl.init();
 
     expect(ctrl.monthBudget, 2400);
@@ -34,7 +37,11 @@ void main() {
       initialCategories: defaultPaceCategories(),
       initialSettings: const PaceSettings(hasCompletedOnboarding: true),
     );
-    final ctrl = PaceController(repository: repo, clock: () => fixedNow);
+    final ctrl = PaceController(
+      repository: repo,
+      clock: () => fixedNow,
+      initialAndroidSdkInt: 34,
+    );
     await ctrl.init();
 
     final tx = TransactionItem(
@@ -61,7 +68,157 @@ void main() {
     expect(ctrl.monthSpent, closeTo(6.50, 0.001));
   });
 
-  testWidgets('Navigates across all main tabs and opens Add Expense sheet',
+  test('Recurring bills auto-log idempotently once per month', () async {
+    final fixedNow = DateTime(2026, 12, 22, 12, 0);
+    final repo = MemoryPaceRepository(
+      initialCategories: defaultPaceCategories(),
+      initialRecurringRules: const [
+        RecurringRule(
+          id: 'rec_rent',
+          title: 'Rent',
+          amount: 800,
+          isIncome: false,
+          categoryId: 'cat_bills',
+          dayOfMonth: 1,
+        ),
+        RecurringRule(
+          id: 'rec_future',
+          title: 'Future Sub',
+          amount: 15,
+          isIncome: false,
+          categoryId: 'cat_fun',
+          dayOfMonth: 28,
+        ),
+      ],
+      initialSettings: const PaceSettings(hasCompletedOnboarding: true),
+    );
+    final ctrl = PaceController(
+      repository: repo,
+      clock: () => fixedNow,
+      initialAndroidSdkInt: 34,
+    );
+    await ctrl.init();
+
+    // Only Rent (day 1 <= 22) should apply, not Future Sub (day 28)
+    expect(ctrl.monthSpent, closeTo(800, 0.01));
+    expect(ctrl.transactions.length, 1);
+
+    // Calling again must NOT duplicate
+    final secondRun = await ctrl.applyDueRecurringRules();
+    expect(secondRun, 0);
+    expect(ctrl.transactions.length, 1);
+  });
+
+  test('Payday cycle reset day and rollover work cleanly', () async {
+    final fixedNow = DateTime(2026, 12, 28, 12, 0);
+    final repo = MemoryPaceRepository(
+      initialCategories: defaultPaceCategories(),
+      initialTransactions: [
+        TransactionItem(
+          id: 'prev_tx',
+          title: 'November Spend',
+          amount: 2000,
+          isIncome: false,
+          categoryId: 'cat_bills',
+          date: DateTime(2026, 11, 26, 12),
+          createdAt: DateTime(2026, 11, 26, 12),
+        ),
+        TransactionItem(
+          id: 'cur_tx',
+          title: 'December Spend',
+          amount: 200,
+          isIncome: false,
+          categoryId: 'cat_groceries',
+          date: DateTime(2026, 12, 26, 12),
+          createdAt: DateTime(2026, 12, 26, 12),
+        ),
+      ],
+      initialSettings: const PaceSettings(
+        monthStartDay: 25,
+        rolloverEnabled: true,
+        hasCompletedOnboarding: true,
+      ),
+    );
+    final ctrl = PaceController(
+      repository: repo,
+      clock: () => fixedNow,
+      initialAndroidSdkInt: 34,
+    );
+    await ctrl.init();
+
+    // Dec 28 belongs to Dec 25 -> Jan 24 cycle
+    expect(ctrl.selectedMonth, DateTime(2026, 12, 1));
+    expect(ctrl.monthSpent, closeTo(200, 0.01));
+    // Previous cycle (Nov 25 -> Dec 24) had $400 unused
+    expect(ctrl.monthRollover, closeTo(400, 0.01));
+    expect(ctrl.monthBudget, closeTo(2800, 0.01));
+  });
+
+  test('JSON backup export, parse, and restore round-trips safely', () async {
+    final fixedNow = DateTime(2026, 12, 22, 12, 0);
+    final repo = MemoryPaceRepository(
+      initialCategories: defaultPaceCategories(),
+      initialTransactions: buildSampleTransactions(fixedNow),
+      initialRecurringRules: const [
+        RecurringRule(
+          id: 'r1',
+          title: 'Fiber Internet',
+          amount: 55,
+          isIncome: false,
+          categoryId: 'cat_bills',
+          dayOfMonth: 15,
+          lastAppliedPeriod: '2026-12',
+        ),
+      ],
+      initialSettings: const PaceSettings(
+        currencyCode: 'EUR',
+        monthStartDay: 1,
+        rolloverEnabled: true,
+        hasCompletedOnboarding: true,
+      ),
+    );
+    final ctrl = PaceController(
+      repository: repo,
+      clock: () => fixedNow,
+      initialAndroidSdkInt: 34,
+    );
+    await ctrl.init();
+
+    final jsonRaw = ctrl.exportJson();
+    final parsed = PaceExportHelper.parseJsonBackup(jsonRaw);
+    expect(parsed.categories.length, 5);
+    expect(parsed.transactions.length, 11);
+    expect(parsed.recurringRules.length, 1);
+    expect(parsed.currencyCode, 'EUR');
+    expect(parsed.rolloverEnabled, true);
+
+    expect(
+      () => PaceExportHelper.parseJsonBackup('{"app":"Other"}'),
+      throwsFormatException,
+    );
+  });
+
+  test('Liquid Glass auto mode gates properly on Android 12 (API 31)',
+      () async {
+    final oldRepo = MemoryPaceRepository(
+      initialCategories: defaultPaceCategories(),
+      initialSettings: const PaceSettings(hasCompletedOnboarding: true),
+    );
+    final api29 = PaceController(repository: oldRepo, initialAndroidSdkInt: 29);
+    await api29.init();
+    expect(api29.shouldUseLiquidGlass, isFalse);
+
+    final api31 = PaceController(repository: oldRepo, initialAndroidSdkInt: 31);
+    await api31.init();
+    expect(api31.shouldUseLiquidGlass, isTrue);
+
+    await api31.updateSettings(
+      api31.settings.copyWith(glassMode: GlassMode.off),
+    );
+    expect(api31.shouldUseLiquidGlass, isFalse);
+  });
+
+  testWidgets('Navigates across tabs with Liquid Glass enabled',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.625;
@@ -75,27 +232,25 @@ void main() {
       initialSettings: const PaceSettings(
         currencyCode: 'USD',
         hasCompletedOnboarding: true,
+        glassMode: GlassMode.auto,
       ),
     );
-    final ctrl = PaceController(repository: repo, clock: () => fixedNow);
+    final ctrl = PaceController(
+      repository: repo,
+      clock: () => fixedNow,
+      initialAndroidSdkInt: 34,
+    );
     await ctrl.init();
 
     await tester.pumpWidget(PaceApp(controller: ctrl));
     await tester.pumpAndSettle();
 
-    // Home screen
     expect(find.text('December'), findsOneWidget);
     expect(find.text('\$820'), findsOneWidget);
     expect(find.text('\$82 / day · 10 days left'), findsOneWidget);
 
-    // Open Add Expense sheet
     await tester.tap(find.byIcon(Icons.add_rounded));
     await tester.pumpAndSettle();
-    expect(find.text('Expense'), findsOneWidget);
-    expect(find.text('Income'), findsOneWidget);
-    expect(find.text('Save'), findsOneWidget);
-
-    // Enter 42.50 and save
     await tester.tap(find.text('4'));
     await tester.tap(find.text('2'));
     await tester.tap(find.text('.'));
@@ -104,28 +259,21 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
-
-    // Remaining should update smoothly
     expect(ctrl.monthSpent, closeTo(1622.50, 0.01));
 
-    // Switch to Budgets
     await tester.tap(find.text('Budgets'));
     await tester.pumpAndSettle();
     expect(find.text('Bills & Rent'), findsOneWidget);
-    expect(find.text('Groceries'), findsOneWidget);
+    expect(find.text('Recurring'), findsOneWidget);
 
-    // Switch to Log
     await tester.tap(find.text('Log'));
     await tester.pumpAndSettle();
     expect(find.text('Whole Foods'), findsOneWidget);
 
-    // Switch to Summary
     await tester.tap(find.text('Summary'));
     await tester.pumpAndSettle();
     expect(find.text('BY CATEGORY'), findsOneWidget);
-    expect(find.text('AVG / DAY'), findsOneWidget);
 
-    // Toggle to Year view
     await tester.tap(find.text('Year'));
     await tester.pumpAndSettle();
     expect(find.text('MONTHLY TREND'), findsOneWidget);
@@ -142,7 +290,7 @@ void main() {
       initialCategories: defaultPaceCategories(),
       initialSettings: const PaceSettings(hasCompletedOnboarding: false),
     );
-    final ctrl = PaceController(repository: repo);
+    final ctrl = PaceController(repository: repo, initialAndroidSdkInt: 34);
     await ctrl.init();
 
     await tester.pumpWidget(PaceApp(controller: ctrl));

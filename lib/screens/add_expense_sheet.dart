@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
+import '../widgets/liquid_glass.dart';
 import '../widgets/pace_widgets.dart';
 
 Future<void> showAddExpenseSheet(
@@ -205,11 +206,15 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
 
     return Padding(
       padding: EdgeInsets.only(top: 48, bottom: bottomInset),
-      child: Container(
-        decoration: BoxDecoration(
-          color: c.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-        ),
+      child: LiquidGlassSurface(
+        enabled: widget.controller.shouldUseLiquidGlass,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+        blurSigma: 30,
+        tintColor: c.surface,
+        tintOpacity: widget.controller.shouldUseLiquidGlass
+            ? (c.isDark ? 0.80 : 0.86)
+            : null,
+        shadowOpacity: 0.7,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
