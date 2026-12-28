@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/pace_database.dart';
 import '../models/models.dart';
 import '../services/pace_backup_service.dart';
+import '../services/pace_insights.dart';
 import '../services/pace_parsers.dart';
 import '../services/pace_platform.dart';
 import '../theme/pace_theme.dart';
@@ -53,6 +54,15 @@ class PaceController extends ChangeNotifier {
   List<SavingsGoal> _savingsGoals = [];
   List<SavingsGoal> get savingsGoals => List.unmodifiable(_savingsGoals);
 
+  List<WalletAccount> _wallets = [];
+  List<WalletAccount> get wallets => List.unmodifiable(_wallets);
+
+  List<CoolingOffItem> _coolingOffItems = [];
+  List<CoolingOffItem> get coolingOffItems => List.unmodifiable(_coolingOffItems);
+
+  List<SmartRule> _smartRules = [];
+  List<SmartRule> get smartRules => List.unmodifiable(_smartRules);
+
   List<CapturedPayment> _pendingCaptures = [];
   List<CapturedPayment> get pendingCaptures => List.unmodifiable(_pendingCaptures);
 
@@ -75,6 +85,9 @@ class PaceController extends ChangeNotifier {
       _repo.loadTransactions(),
       _repo.loadRecurringRules(),
       _repo.loadSavingsGoals(),
+      _repo.loadWallets(),
+      _repo.loadCoolingOffItems(),
+      _repo.loadSmartRules(),
       _repo.loadSettings(),
       if (fetchPlatform) PacePlatform.getSdkInt(),
       if (fetchPlatform) PacePlatform.getDynamicAccentColor(),
@@ -83,10 +96,13 @@ class PaceController extends ChangeNotifier {
     _transactions = results[1] as List<TransactionItem>;
     _recurringRules = results[2] as List<RecurringRule>;
     _savingsGoals = results[3] as List<SavingsGoal>;
-    _settings = results[4] as PaceSettings;
-    if (fetchPlatform && results.length > 6) {
-      _androidSdkInt = (results[5] as int?) ?? 0;
-      final rawColor = results[6] as int?;
+    _wallets = results[4] as List<WalletAccount>;
+    _coolingOffItems = results[5] as List<CoolingOffItem>;
+    _smartRules = results[6] as List<SmartRule>;
+    _settings = results[7] as PaceSettings;
+    if (fetchPlatform && results.length > 9) {
+      _androidSdkInt = (results[8] as int?) ?? 0;
+      final rawColor = results[9] as int?;
       _dynamicAccentColor = rawColor != null ? Color(rawColor) : null;
     }
 
@@ -130,16 +146,29 @@ class PaceController extends ChangeNotifier {
       final isIncome = raw['isIncome'] == true;
       final tsMs = (raw['timestampMs'] as num?)?.toInt() ??
           DateTime.now().millisecondsSinceEpoch;
+      final matchedRule = isIncome
+          ? null
+          : PaceInsights.matchRule(
+              rules: _smartRules,
+              title: title,
+              amount: amount,
+            );
+      if (matchedRule != null && matchedRule.action == 'ignore') {
+        continue;
+      }
       final providedCat = raw['categoryId'] as String?;
+      final ruledCat = matchedRule?.categoryId;
       final catId = isIncome
           ? null
-          : (providedCat != null && _categories.any((c) => c.id == providedCat)
-              ? providedCat
-              : NaturalExpenseParser.guessCategoryId(
-                  title,
-                  categories: _categories,
-                  history: _transactions,
-                ));
+          : (ruledCat != null && _categories.any((c) => c.id == ruledCat)
+              ? ruledCat
+              : (providedCat != null && _categories.any((c) => c.id == providedCat)
+                  ? providedCat
+                  : NaturalExpenseParser.guessCategoryId(
+                      title,
+                      categories: _categories,
+                      history: _transactions,
+                    )));
       final tx = TransactionItem(
         id: (raw['id'] as String?) ?? 'cap_${DateTime.now().microsecondsSinceEpoch}',
         title: title,
@@ -166,14 +195,28 @@ class PaceController extends ChangeNotifier {
   }
 
   Future<void> approveCapture(CapturedPayment cap, {String? categoryId}) async {
+    final matchedRule = cap.isIncome
+        ? null
+        : PaceInsights.matchRule(
+            rules: _smartRules,
+            title: cap.title,
+            amount: cap.amount,
+          );
+    if (matchedRule != null && matchedRule.action == 'ignore') {
+      await dismissCapture(cap.id);
+      return;
+    }
+    final ruledCat = matchedRule?.categoryId;
     final resolvedCat = cap.isIncome
         ? null
         : (categoryId ??
-            NaturalExpenseParser.guessCategoryId(
-              cap.title,
-              categories: _categories,
-              history: _transactions,
-            ));
+            (ruledCat != null && _categories.any((c) => c.id == ruledCat)
+                ? ruledCat
+                : NaturalExpenseParser.guessCategoryId(
+                    cap.title,
+                    categories: _categories,
+                    history: _transactions,
+                  )));
     final tx = TransactionItem(
       id: 'tx_${cap.id}',
       title: cap.title,
@@ -223,6 +266,11 @@ class PaceController extends ChangeNotifier {
       final order = a.sortOrder.compareTo(b.sortOrder);
       return order != 0 ? order : a.name.compareTo(b.name);
     });
+    _wallets.sort((a, b) {
+      final order = a.sortOrder.compareTo(b.sortOrder);
+      return order != 0 ? order : a.name.compareTo(b.name);
+    });
+    _coolingOffItems.sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 
   // ---- Period & Payday Cycle Math ----
@@ -938,6 +986,274 @@ class PaceController extends ChangeNotifier {
     _scheduleAutoBackup();
   }
 
+  // ---- v1.5 Insights: Subscription Radar, Should I Buy?, Merchant Memory, Sankey ----
+
+  List<SubscriptionRadarEntry> get subscriptionRadar =>
+      PaceInsights.buildSubscriptionRadar(
+        transactions: _transactions,
+        recurringRules: _recurringRules,
+        now: now,
+      );
+
+  double get subscriptionYearlyBleed =>
+      subscriptionRadar.fold(0.0, (sum, e) => sum + e.yearlyCost);
+
+  List<MerchantInsight> get merchantMemory => PaceInsights.buildMerchantMemory(
+        transactions: _transactions,
+        selectedMonth: _selectedMonth,
+      );
+
+  MoneyFlowData moneyFlowForMonth(DateTime month) =>
+      PaceInsights.buildMoneyFlow(
+        monthIncome: incomeInMonth(month),
+        monthBudget: baseMonthBudget + rolloverForMonth(month),
+        categories: _categories,
+        categorySpent: categorySpentMap(month),
+        totalGoalsSaved: totalGoalsSaved,
+      );
+
+  AffordSimulation simulatePurchase(double amount) {
+    final anchor = periodAnchorFor(now);
+    final budget = baseMonthBudget + rolloverForMonth(anchor);
+    final spent = spentInMonth(anchor);
+    final forecast = forecastForMonth(anchor);
+    final inferredIncome = incomeInMonth(anchor);
+    return PaceInsights.simulatePurchase(
+      amount: amount,
+      monthBudget: budget,
+      monthSpent: spent,
+      daysLeft: forecast.daysLeft,
+      projectedMonthEnd: forecast.projectedMonthEndBalance,
+      hourlyRate: _settings.hourlyRate,
+      inferredMonthlyIncome: inferredIncome,
+      goals: _savingsGoals,
+    );
+  }
+
+  // ---- v1.5 Wallets & Net Liquid Cash ----
+
+  double get netLiquidCash =>
+      _wallets.fold(0.0, (sum, w) => sum + w.balance);
+
+  Future<void> saveWallet(WalletAccount wallet) async {
+    final idx = _wallets.indexWhere((w) => w.id == wallet.id);
+    if (idx >= 0) {
+      _wallets[idx] = wallet;
+    } else {
+      _wallets.add(wallet);
+    }
+    _sortData();
+    notifyListeners();
+    await _repo.upsertWallet(wallet);
+    _scheduleAutoBackup();
+  }
+
+  Future<void> deleteWallet(String id) async {
+    _wallets.removeWhere((w) => w.id == id);
+    notifyListeners();
+    await _repo.deleteWallet(id);
+    _scheduleAutoBackup();
+  }
+
+  Future<void> transferBetweenWallets({
+    required String fromId,
+    required String toId,
+    required double amount,
+  }) async {
+    if (fromId == toId || amount <= 0) return;
+    final fromIdx = _wallets.indexWhere((w) => w.id == fromId);
+    final toIdx = _wallets.indexWhere((w) => w.id == toId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    final from = _wallets[fromIdx].copyWith(
+      balance: _wallets[fromIdx].balance - amount,
+    );
+    final to = _wallets[toIdx].copyWith(
+      balance: _wallets[toIdx].balance + amount,
+    );
+    _wallets[fromIdx] = from;
+    _wallets[toIdx] = to;
+    notifyListeners();
+    await _repo.upsertWallet(from);
+    await _repo.upsertWallet(to);
+    _scheduleAutoBackup();
+  }
+
+  // ---- v1.5 Cooling-Off Vault (48h Impulse Wishlist) ----
+
+  List<CoolingOffItem> get waitingCoolingOffItems =>
+      _coolingOffItems.where((i) => i.isWaiting).toList();
+
+  double get totalSavedBySkipping => _coolingOffItems
+      .where((i) => i.isSkipped)
+      .fold(0.0, (sum, i) => sum + i.amount);
+
+  Future<void> addCoolingOffItem({
+    required String title,
+    required double amount,
+    String? categoryId,
+    double hoursOfWork = 0.0,
+    int hours = 48,
+  }) async {
+    final created = now;
+    final item = CoolingOffItem(
+      id: 'cool_${created.microsecondsSinceEpoch}',
+      title: title.trim().isNotEmpty ? title.trim() : 'Impulse item',
+      amount: amount,
+      categoryId: categoryId,
+      hoursOfWork: hoursOfWork,
+      createdAt: created,
+      expiresAt: created.add(Duration(hours: hours)),
+      status: 'waiting',
+    );
+    _coolingOffItems.insert(0, item);
+    _sortData();
+    notifyListeners();
+    await _repo.upsertCoolingOffItem(item);
+    _scheduleAutoBackup();
+  }
+
+  Future<void> skipCoolingOffItem(String id) async {
+    final idx = _coolingOffItems.indexWhere((i) => i.id == id);
+    if (idx < 0) return;
+    final updated = _coolingOffItems[idx].copyWith(status: 'skipped');
+    _coolingOffItems[idx] = updated;
+    notifyListeners();
+    await _repo.upsertCoolingOffItem(updated);
+    _scheduleAutoBackup();
+  }
+
+  Future<void> buyCoolingOffItem(String id) async {
+    final idx = _coolingOffItems.indexWhere((i) => i.id == id);
+    if (idx < 0) return;
+    final item = _coolingOffItems[idx];
+    final updated = item.copyWith(status: 'bought');
+    _coolingOffItems[idx] = updated;
+    await _repo.upsertCoolingOffItem(updated);
+    final catId = item.categoryId ??
+        NaturalExpenseParser.guessCategoryId(
+          item.title,
+          categories: _categories,
+          history: _transactions,
+        );
+    await saveTransaction(
+      TransactionItem(
+        id: 'tx_cool_${item.id}',
+        title: item.title,
+        amount: item.amount,
+        isIncome: false,
+        categoryId: catId,
+        date: now,
+        note: 'From Cooling-Off Vault',
+        createdAt: now,
+      ),
+    );
+  }
+
+  Future<void> deleteCoolingOffItem(String id) async {
+    _coolingOffItems.removeWhere((i) => i.id == id);
+    notifyListeners();
+    await _repo.deleteCoolingOffItem(id);
+    _scheduleAutoBackup();
+  }
+
+  // ---- v1.5 Smart Auto-Rules ----
+
+  Future<void> saveSmartRule(SmartRule rule) async {
+    final idx = _smartRules.indexWhere((r) => r.id == rule.id);
+    if (idx >= 0) {
+      _smartRules[idx] = rule;
+    } else {
+      _smartRules.add(rule);
+    }
+    notifyListeners();
+    await _repo.upsertSmartRule(rule);
+    _scheduleAutoBackup();
+  }
+
+  Future<void> deleteSmartRule(String id) async {
+    _smartRules.removeWhere((r) => r.id == id);
+    notifyListeners();
+    await _repo.deleteSmartRule(id);
+    _scheduleAutoBackup();
+  }
+
+  // ---- v1.5 Zero-Knowledge Local Wi-Fi Sync Merge ----
+
+  Future<int> mergeSyncBackup(PaceBackupData remote) async {
+    int added = 0;
+
+    final catIds = {for (final c in _categories) c.id};
+    for (final c in remote.categories) {
+      if (catIds.add(c.id)) {
+        _categories.add(c);
+        await _repo.upsertCategory(c);
+        added++;
+      }
+    }
+
+    final txIds = {for (final t in _transactions) t.id};
+    for (final t in remote.transactions) {
+      if (txIds.add(t.id)) {
+        _transactions.add(t);
+        await _repo.upsertTransaction(t);
+        added++;
+      }
+    }
+
+    final recIds = {for (final r in _recurringRules) r.id};
+    for (final r in remote.recurringRules) {
+      if (recIds.add(r.id)) {
+        _recurringRules.add(r);
+        await _repo.upsertRecurringRule(r);
+        added++;
+      }
+    }
+
+    final goalIds = {for (final g in _savingsGoals) g.id};
+    for (final g in remote.savingsGoals) {
+      if (goalIds.add(g.id)) {
+        _savingsGoals.add(g);
+        await _repo.upsertSavingsGoal(g);
+        added++;
+      }
+    }
+
+    final walletIds = {for (final w in _wallets) w.id};
+    for (final w in remote.wallets) {
+      if (walletIds.add(w.id)) {
+        _wallets.add(w);
+        await _repo.upsertWallet(w);
+        added++;
+      }
+    }
+
+    final coolIds = {for (final i in _coolingOffItems) i.id};
+    for (final i in remote.coolingOffItems) {
+      if (coolIds.add(i.id)) {
+        _coolingOffItems.add(i);
+        await _repo.upsertCoolingOffItem(i);
+        added++;
+      }
+    }
+
+    final ruleIds = {for (final r in _smartRules) r.id};
+    for (final r in remote.smartRules) {
+      if (ruleIds.add(r.id)) {
+        _smartRules.add(r);
+        await _repo.upsertSmartRule(r);
+        added++;
+      }
+    }
+
+    if (added > 0) {
+      _sortData();
+      notifyListeners();
+      _syncWidget();
+      _scheduleAutoBackup();
+    }
+    return added;
+  }
+
   // ---- Recurring Rules Engine ----
 
   /// Applies active recurring rules due in the current calendar month (idempotent).
@@ -1076,6 +1392,8 @@ class PaceController extends ChangeNotifier {
         next.dailyReminderEnabled != _settings.dailyReminderEnabled ||
             next.dailyReminderHour != _settings.dailyReminderHour ||
             next.dailyReminderMinute != _settings.dailyReminderMinute;
+    final livePulseChanged =
+        next.livePulseEnabled != _settings.livePulseEnabled;
     _settings = next;
     if (startChanged) {
       _selectedMonth = periodAnchorFor(now);
@@ -1083,6 +1401,9 @@ class PaceController extends ChangeNotifier {
     notifyListeners();
     await _repo.saveSettings(next);
     _syncWidget();
+    if (livePulseChanged && !next.livePulseEnabled) {
+      PacePlatform.cancelLivePulse();
+    }
     if (reminderChanged) {
       if (next.dailyReminderEnabled) {
         PacePlatform.scheduleDailyReminder(
@@ -1143,12 +1464,16 @@ class PaceController extends ChangeNotifier {
     _transactions = List.of(backup.transactions);
     _recurringRules = List.of(backup.recurringRules);
     _savingsGoals = List.of(backup.savingsGoals);
+    _wallets = List.of(backup.wallets);
+    _coolingOffItems = List.of(backup.coolingOffItems);
+    _smartRules = List.of(backup.smartRules);
     _settings = _settings.copyWith(
       currencyCode: backup.currencyCode,
       monthlyBudgetOverride: backup.monthlyBudgetOverride,
       clearBudgetOverride: backup.monthlyBudgetOverride == null,
       monthStartDay: backup.monthStartDay ?? _settings.monthStartDay,
       rolloverEnabled: backup.rolloverEnabled ?? _settings.rolloverEnabled,
+      hourlyRate: backup.hourlyRate ?? _settings.hourlyRate,
       hasCompletedOnboarding: true,
     );
     _selectedMonth = periodAnchorFor(now);
@@ -1158,6 +1483,9 @@ class PaceController extends ChangeNotifier {
     await _repo.replaceAllTransactions(_transactions);
     await _repo.replaceAllRecurringRules(_recurringRules);
     await _repo.replaceAllSavingsGoals(_savingsGoals);
+    await _repo.replaceAllWallets(_wallets);
+    await _repo.replaceAllCoolingOffItems(_coolingOffItems);
+    await _repo.replaceAllSmartRules(_smartRules);
     await _repo.saveSettings(_settings);
     _syncWidget();
   }
@@ -1166,12 +1494,18 @@ class PaceController extends ChangeNotifier {
     _transactions = [];
     _recurringRules = [];
     _savingsGoals = [];
+    _wallets = [];
+    _coolingOffItems = [];
+    _smartRules = [];
     _categories = defaultPaceCategories();
     _settings = _settings.copyWith(clearBudgetOverride: true);
     notifyListeners();
     await _repo.replaceAllTransactions(_transactions);
     await _repo.replaceAllRecurringRules(_recurringRules);
     await _repo.replaceAllSavingsGoals(_savingsGoals);
+    await _repo.replaceAllWallets(_wallets);
+    await _repo.replaceAllCoolingOffItems(_coolingOffItems);
+    await _repo.replaceAllSmartRules(_smartRules);
     await _repo.replaceAllCategories(_categories);
     await _repo.saveSettings(_settings);
     _syncWidget();
@@ -1268,6 +1602,23 @@ class PaceController extends ChangeNotifier {
     final p1 = presets.isNotEmpty ? presets[0] : null;
     final p2 = presets.length > 1 ? presets[1] : null;
 
+    // 14-day burn-rate sparkline (cumulative daily spending ending today).
+    final sparkPoints = <String>[];
+    double sparkRunning = 0.0;
+    for (var i = 13; i >= 0; i--) {
+      final d = today.subtract(Duration(days: i));
+      final daySpend = _transactions
+          .where((t) =>
+              !t.isIncome &&
+              !t.isReimbursable &&
+              t.date.year == d.year &&
+              t.date.month == d.month &&
+              t.date.day == d.day)
+          .fold(0.0, (s, t) => s + t.amount);
+      sparkRunning += daySpend;
+      sparkPoints.add(sparkRunning.toStringAsFixed(1));
+    }
+
     PacePlatform.updateWidget(
       monthLabel: DateFormat('MMMM').format(anchor),
       remainingText: formatMoney(remaining.abs()),
@@ -1289,7 +1640,22 @@ class PaceController extends ChangeNotifier {
       preset2Display: p2 != null
           ? '${p2.title.split(' ').first} ${formatMoney(p2.amount)}'
           : null,
+      sparklineCsv: sparkPoints.join(','),
     );
+
+    if (_settings.livePulseEnabled) {
+      final pulseTitle = isOver
+          ? '${formatMoney(remaining.abs())} over budget'
+          : '${formatMoney(daily)} left today';
+      final pulseSubtitle = isOver
+          ? '${formatMoney(spent)} of ${formatMoney(budget)} spent · $daysLeft ${daysLeft == 1 ? 'day' : 'days'} left'
+          : '${formatMoney(remaining)} left this month · $daysLeft ${daysLeft == 1 ? 'day' : 'days'} left';
+      PacePlatform.updateLivePulse(
+        title: pulseTitle,
+        subtitle: pulseSubtitle,
+        progressPercent: pct,
+      );
+    }
   }
 
   // ---- Export ----
@@ -1315,7 +1681,15 @@ class PaceController extends ChangeNotifier {
   String exportCsv() => PaceExportHelper.toCsv(_transactions, _categories);
 
   String exportJson() => PaceExportHelper.toJson(
-      _categories, _transactions, _recurringRules, _savingsGoals, _settings);
+        _categories,
+        _transactions,
+        _recurringRules,
+        _savingsGoals,
+        _settings,
+        wallets: _wallets,
+        coolingOffItems: _coolingOffItems,
+        smartRules: _smartRules,
+      );
 
   // ---- Formatting ----
 

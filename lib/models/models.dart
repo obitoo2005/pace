@@ -279,6 +279,7 @@ class TransactionItem {
     this.splits = const [],
     this.originalCurrency,
     this.originalAmount,
+    this.walletId,
     required this.createdAt,
   });
 
@@ -294,6 +295,7 @@ class TransactionItem {
   final List<ExpenseSplit> splits;
   final String? originalCurrency;
   final double? originalAmount;
+  final String? walletId;
   final DateTime createdAt;
 
   bool get hasUnsettledSplits =>
@@ -319,6 +321,8 @@ class TransactionItem {
     String? originalCurrency,
     double? originalAmount,
     bool clearOriginalCurrency = false,
+    String? walletId,
+    bool clearWallet = false,
     DateTime? createdAt,
   }) {
     return TransactionItem(
@@ -338,6 +342,7 @@ class TransactionItem {
       originalAmount: clearOriginalCurrency
           ? null
           : (originalAmount ?? this.originalAmount),
+      walletId: clearWallet ? null : (walletId ?? this.walletId),
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -355,6 +360,7 @@ class TransactionItem {
         'splits_json': splits.isEmpty ? null : ExpenseSplit.encodeList(splits),
         'original_currency': originalCurrency,
         'original_amount': originalAmount,
+        'wallet_id': walletId,
         'created_at': createdAt.millisecondsSinceEpoch,
       };
 
@@ -371,6 +377,7 @@ class TransactionItem {
         splits: ExpenseSplit.decodeList(map['splits_json'] as String?),
         originalCurrency: map['original_currency'] as String?,
         originalAmount: (map['original_amount'] as num?)?.toDouble(),
+        walletId: map['wallet_id'] as String?,
         createdAt: DateTime.fromMillisecondsSinceEpoch(
             (map['created_at'] as num?)?.toInt() ??
                 (map['date'] as num).toInt()),
@@ -591,6 +598,8 @@ class PaceSettings {
     this.travelExchangeRate = 1.08,
     this.privacyBlurEnabled = false,
     this.shakeToBlurEnabled = true,
+    this.hourlyRate,
+    this.livePulseEnabled = false,
   });
 
   final String currencyCode;
@@ -614,6 +623,8 @@ class PaceSettings {
   final double travelExchangeRate; // 1 travel unit = X home units
   final bool privacyBlurEnabled;
   final bool shakeToBlurEnabled;
+  final double? hourlyRate;
+  final bool livePulseEnabled;
 
   CurrencyOption get currency => CurrencyOption.byCode(currencyCode);
   CurrencyOption get travelCurrency => CurrencyOption.byCode(travelCurrencyCode);
@@ -642,6 +653,9 @@ class PaceSettings {
     double? travelExchangeRate,
     bool? privacyBlurEnabled,
     bool? shakeToBlurEnabled,
+    double? hourlyRate,
+    bool clearHourlyRate = false,
+    bool? livePulseEnabled,
   }) {
     return PaceSettings(
       currencyCode: currencyCode ?? this.currencyCode,
@@ -672,6 +686,8 @@ class PaceSettings {
           : 1.0,
       privacyBlurEnabled: privacyBlurEnabled ?? this.privacyBlurEnabled,
       shakeToBlurEnabled: shakeToBlurEnabled ?? this.shakeToBlurEnabled,
+      hourlyRate: clearHourlyRate ? null : (hourlyRate ?? this.hourlyRate),
+      livePulseEnabled: livePulseEnabled ?? this.livePulseEnabled,
     );
   }
 }
@@ -682,20 +698,28 @@ class PaceBackupData {
     required this.transactions,
     required this.recurringRules,
     this.savingsGoals = const [],
+    this.wallets = const [],
+    this.coolingOffItems = const [],
+    this.smartRules = const [],
     required this.currencyCode,
     this.monthlyBudgetOverride,
     this.monthStartDay,
     this.rolloverEnabled,
+    this.hourlyRate,
   });
 
   final List<BudgetCategory> categories;
   final List<TransactionItem> transactions;
   final List<RecurringRule> recurringRules;
   final List<SavingsGoal> savingsGoals;
+  final List<WalletAccount> wallets;
+  final List<CoolingOffItem> coolingOffItems;
+  final List<SmartRule> smartRules;
   final String currencyCode;
   final double? monthlyBudgetOverride;
   final int? monthStartDay;
   final bool? rolloverEnabled;
+  final double? hourlyRate;
 }
 
 class DayLogGroup {
@@ -801,4 +825,299 @@ class WrappedStats {
   final double topMerchantTotal;
   final TransactionItem? biggestExpense;
   final List<MapEntry<BudgetCategory, double>> topCategories;
+}
+
+// ---- v1.5 Models ----
+
+class WalletAccount {
+  const WalletAccount({
+    required this.id,
+    required this.name,
+    required this.balance,
+    this.currencyCode = 'USD',
+    this.colorKey = 'sage',
+    this.iconKey = 'savings',
+    this.sortOrder = 0,
+  });
+
+  final String id;
+  final String name;
+  final double balance;
+  final String currencyCode;
+  final String colorKey;
+  final String iconKey;
+  final int sortOrder;
+
+  PastelSwatch get swatch => CategoryPalette.byKey(colorKey);
+  IconData get icon => CategoryIcons.byKey(iconKey);
+
+  WalletAccount copyWith({
+    String? id,
+    String? name,
+    double? balance,
+    String? currencyCode,
+    String? colorKey,
+    String? iconKey,
+    int? sortOrder,
+  }) {
+    return WalletAccount(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      balance: balance ?? this.balance,
+      currencyCode: currencyCode ?? this.currencyCode,
+      colorKey: colorKey ?? this.colorKey,
+      iconKey: iconKey ?? this.iconKey,
+      sortOrder: sortOrder ?? this.sortOrder,
+    );
+  }
+
+  Map<String, Object?> toMap() => {
+        'id': id,
+        'name': name,
+        'balance': balance,
+        'currency_code': currencyCode,
+        'color_key': colorKey,
+        'icon_key': iconKey,
+        'sort_order': sortOrder,
+      };
+
+  factory WalletAccount.fromMap(Map<String, Object?> map) => WalletAccount(
+        id: map['id'] as String,
+        name: map['name'] as String,
+        balance: (map['balance'] as num?)?.toDouble() ?? 0.0,
+        currencyCode: (map['currency_code'] as String?) ?? 'USD',
+        colorKey: (map['color_key'] as String?) ?? 'sage',
+        iconKey: (map['icon_key'] as String?) ?? 'savings',
+        sortOrder: (map['sort_order'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class CoolingOffItem {
+  const CoolingOffItem({
+    required this.id,
+    required this.title,
+    required this.amount,
+    this.categoryId,
+    this.hoursOfWork = 0.0,
+    required this.createdAt,
+    required this.expiresAt,
+    this.status = 'waiting', // waiting | skipped | bought
+  });
+
+  final String id;
+  final String title;
+  final double amount;
+  final String? categoryId;
+  final double hoursOfWork;
+  final DateTime createdAt;
+  final DateTime expiresAt;
+  final String status;
+
+  bool get isWaiting => status == 'waiting';
+  bool get isSkipped => status == 'skipped';
+  bool isReady(DateTime now) => !now.isBefore(expiresAt);
+
+  double progressAt(DateTime now) {
+    final total = expiresAt.difference(createdAt).inSeconds;
+    if (total <= 0) return 1.0;
+    final elapsed = now.difference(createdAt).inSeconds;
+    return (elapsed / total).clamp(0.0, 1.0);
+  }
+
+  CoolingOffItem copyWith({
+    String? title,
+    double? amount,
+    String? categoryId,
+    double? hoursOfWork,
+    DateTime? expiresAt,
+    String? status,
+  }) {
+    return CoolingOffItem(
+      id: id,
+      title: title ?? this.title,
+      amount: amount ?? this.amount,
+      categoryId: categoryId ?? this.categoryId,
+      hoursOfWork: hoursOfWork ?? this.hoursOfWork,
+      createdAt: createdAt,
+      expiresAt: expiresAt ?? this.expiresAt,
+      status: status ?? this.status,
+    );
+  }
+
+  Map<String, Object?> toMap() => {
+        'id': id,
+        'title': title,
+        'amount': amount,
+        'category_id': categoryId,
+        'hours_of_work': hoursOfWork,
+        'created_at': createdAt.millisecondsSinceEpoch,
+        'expires_at': expiresAt.millisecondsSinceEpoch,
+        'status': status,
+      };
+
+  factory CoolingOffItem.fromMap(Map<String, Object?> map) => CoolingOffItem(
+        id: map['id'] as String,
+        title: map['title'] as String,
+        amount: (map['amount'] as num).toDouble(),
+        categoryId: map['category_id'] as String?,
+        hoursOfWork: (map['hours_of_work'] as num?)?.toDouble() ?? 0.0,
+        createdAt: DateTime.fromMillisecondsSinceEpoch(
+            (map['created_at'] as num).toInt()),
+        expiresAt: DateTime.fromMillisecondsSinceEpoch(
+            (map['expires_at'] as num).toInt()),
+        status: (map['status'] as String?) ?? 'waiting',
+      );
+}
+
+class SmartRule {
+  const SmartRule({
+    required this.id,
+    required this.pattern,
+    this.categoryId,
+    this.action = 'tag', // tag | ignore
+    this.maxAmount,
+    this.active = true,
+  });
+
+  final String id;
+  final String pattern;
+  final String? categoryId;
+  final String action;
+  final double? maxAmount;
+  final bool active;
+
+  SmartRule copyWith({
+    String? pattern,
+    String? categoryId,
+    bool clearCategory = false,
+    String? action,
+    double? maxAmount,
+    bool clearMaxAmount = false,
+    bool? active,
+  }) {
+    return SmartRule(
+      id: id,
+      pattern: pattern ?? this.pattern,
+      categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
+      action: action ?? this.action,
+      maxAmount: clearMaxAmount ? null : (maxAmount ?? this.maxAmount),
+      active: active ?? this.active,
+    );
+  }
+
+  Map<String, Object?> toMap() => {
+        'id': id,
+        'pattern': pattern,
+        'category_id': categoryId,
+        'action': action,
+        'max_amount': maxAmount,
+        'active': active ? 1 : 0,
+      };
+
+  factory SmartRule.fromMap(Map<String, Object?> map) => SmartRule(
+        id: map['id'] as String,
+        pattern: (map['pattern'] as String?) ?? '',
+        categoryId: map['category_id'] as String?,
+        action: (map['action'] as String?) ?? 'tag',
+        maxAmount: (map['max_amount'] as num?)?.toDouble(),
+        active: ((map['active'] as num?)?.toInt() ?? 1) == 1,
+      );
+}
+
+class SubscriptionRadarEntry {
+  const SubscriptionRadarEntry({
+    required this.title,
+    required this.monthlyCost,
+    required this.yearlyCost,
+    required this.nextRenewal,
+    required this.categoryId,
+    required this.source, // 'rule' | 'detected'
+    this.priceHikeDelta = 0.0,
+    this.daysSinceLast = 0,
+    this.isZombie = false,
+  });
+
+  final String title;
+  final double monthlyCost;
+  final double yearlyCost;
+  final DateTime nextRenewal;
+  final String? categoryId;
+  final String source;
+  final double priceHikeDelta;
+  final int daysSinceLast;
+  final bool isZombie;
+}
+
+class AffordSimulation {
+  const AffordSimulation({
+    required this.amount,
+    required this.dailyBefore,
+    required this.dailyAfter,
+    required this.monthEndBefore,
+    required this.monthEndAfter,
+    required this.hoursOfWork,
+    required this.goalName,
+    required this.goalDelayDays,
+    required this.ringProgressBefore,
+    required this.ringProgressAfter,
+  });
+
+  final double amount;
+  final double dailyBefore;
+  final double dailyAfter;
+  final double monthEndBefore;
+  final double monthEndAfter;
+  final double hoursOfWork;
+  final String? goalName;
+  final int goalDelayDays;
+  final double ringProgressBefore;
+  final double ringProgressAfter;
+}
+
+class MerchantInsight {
+  const MerchantInsight({
+    required this.title,
+    required this.thisMonthTotal,
+    required this.lifetimeTotal,
+    required this.visitCount,
+    required this.averageAmount,
+    required this.lastDate,
+    this.categoryId,
+    this.priceHikeDelta = 0.0,
+  });
+
+  final String title;
+  final double thisMonthTotal;
+  final double lifetimeTotal;
+  final int visitCount;
+  final double averageAmount;
+  final DateTime lastDate;
+  final String? categoryId;
+  final double priceHikeDelta;
+}
+
+class MoneyFlowTarget {
+  const MoneyFlowTarget({
+    required this.label,
+    required this.amount,
+    required this.colorKey,
+  });
+
+  final String label;
+  final double amount;
+  final String colorKey;
+}
+
+class MoneyFlowData {
+  const MoneyFlowData({
+    required this.sourceLabel,
+    required this.sourceAmount,
+    required this.targets,
+    required this.savingsRatePct,
+  });
+
+  final String sourceLabel;
+  final double sourceAmount;
+  final List<MoneyFlowTarget> targets;
+  final int savingsRatePct;
 }

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'models/models.dart';
 import 'screens/add_expense_sheet.dart';
 import 'screens/auto_capture_screen.dart';
 import 'screens/budgets_screen.dart';
@@ -224,7 +225,54 @@ class _PaceShellState extends State<PaceShell> {
             builder: (_) => AutoCaptureScreen(controller: widget.controller),
           ),
         );
+      case 'scan_receipt':
+        if (!_sheetOpen) {
+          setState(() => _tab = 0);
+          _openAddExpense();
+        }
+      case 'nfc_log':
+        if (action.payload != null) {
+          _handleNfcLog(action.payload!);
+        }
     }
+  }
+
+  Future<void> _handleNfcLog(String rawUri) async {
+    final uri = Uri.tryParse(rawUri);
+    if (uri == null) return;
+    final title = (uri.queryParameters['title'] ?? 'NFC Expense').trim();
+    final amount = double.tryParse(uri.queryParameters['amount'] ?? '') ?? 0;
+    final catId = uri.queryParameters['cat'];
+    if (amount <= 0) return;
+
+    final tx = TransactionItem(
+      id: 'nfc_${DateTime.now().microsecondsSinceEpoch}',
+      title: title.isEmpty ? 'NFC Expense' : title,
+      amount: amount,
+      isIncome: false,
+      categoryId: catId != null && widget.controller.categoryById(catId) != null
+          ? catId
+          : widget.controller.categories.firstOrNull?.id,
+      date: widget.controller.now,
+      note: 'Logged via NFC tag',
+      createdAt: widget.controller.now,
+    );
+    await widget.controller.saveTransaction(tx);
+    if (!mounted) return;
+    HapticFeedback.heavyImpact();
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            'Logged ${widget.controller.formatMoney(amount)} · ${tx.title}',
+          ),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () => widget.controller.deleteTransaction(tx.id),
+          ),
+        ),
+      );
   }
 
   Future<void> _openAddExpense({String? initialReceiptPath}) async {

@@ -16,9 +16,15 @@ import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
 import '../widgets/pace_widgets.dart';
 import 'auto_capture_screen.dart';
+import 'cooling_off_screen.dart';
 import 'goals_screen.dart';
+import 'lan_sync_screen.dart';
+import 'nfc_logger_screen.dart';
 import 'recurring_screen.dart';
+import 'smart_rules_screen.dart';
 import 'splits_screen.dart';
+import 'subscriptions_screen.dart';
+import 'wallets_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.controller});
@@ -110,6 +116,64 @@ class SettingsScreen extends StatelessWidget {
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => GoalsScreen(controller: controller),
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.account_balance_wallet_outlined,
+                      title: 'Wallets',
+                      trailing: controller.wallets.isEmpty
+                          ? 'None'
+                          : '${controller.wallets.length}',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              WalletsScreen(controller: controller),
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.radar_rounded,
+                      title: 'Subscription radar',
+                      trailing: controller.subscriptionRadar.isEmpty
+                          ? 'None'
+                          : '${controller.subscriptionRadar.length}',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              SubscriptionsScreen(controller: controller),
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.hourglass_bottom_rounded,
+                      title: 'Cooling-Off Vault',
+                      trailing: controller.waitingCoolingOffItems.isEmpty
+                          ? (controller.totalSavedBySkipping > 0
+                              ? '${controller.displayMoney(controller.totalSavedBySkipping)} saved'
+                              : 'Empty')
+                          : '${controller.waitingCoolingOffItems.length} paused',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              CoolingOffScreen(controller: controller),
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.auto_fix_high_rounded,
+                      title: 'Smart auto-rules',
+                      trailing: controller.smartRules.isEmpty
+                          ? 'None'
+                          : '${controller.smartRules.length}',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              SmartRulesScreen(controller: controller),
                         ),
                       ),
                     ),
@@ -266,6 +330,53 @@ class SettingsScreen extends StatelessWidget {
                         onTap: () => _pickReminderTime(context),
                       ),
                     ],
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsToggleRow(
+                      icon: Icons.notifications_on_outlined,
+                      title: 'Lockscreen Live Pulse',
+                      subtitle: 'Silent pinned bar with + Log & Scan',
+                      value: s.livePulseEnabled,
+                      onChanged: (v) async {
+                        if (v) await PacePlatform.requestNotificationPermission();
+                        await controller.updateSettings(
+                          s.copyWith(livePulseEnabled: v),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 26),
+
+              Text('HARDWARE & SYNC', style: t.labelSmall),
+              const SizedBox(height: 10),
+              PaceCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    _SettingsRow(
+                      icon: Icons.nfc_rounded,
+                      title: 'NFC tag logger',
+                      trailing: 'Write tag',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              NfcLoggerScreen(controller: controller),
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.wifi_tethering_rounded,
+                      title: 'Local Wi-Fi sync',
+                      trailing: 'QR pair',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              LanSyncScreen(controller: controller),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -375,7 +486,7 @@ class SettingsScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     Text(
-                      'Pace · v1.4.0',
+                      'Pace · v1.5.0',
                       style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 4),

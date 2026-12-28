@@ -31,6 +31,21 @@ abstract class PaceRepository {
   Future<void> deleteSavingsGoal(String id);
   Future<void> replaceAllSavingsGoals(List<SavingsGoal> goals);
 
+  Future<List<WalletAccount>> loadWallets();
+  Future<void> upsertWallet(WalletAccount wallet);
+  Future<void> deleteWallet(String id);
+  Future<void> replaceAllWallets(List<WalletAccount> wallets);
+
+  Future<List<CoolingOffItem>> loadCoolingOffItems();
+  Future<void> upsertCoolingOffItem(CoolingOffItem item);
+  Future<void> deleteCoolingOffItem(String id);
+  Future<void> replaceAllCoolingOffItems(List<CoolingOffItem> items);
+
+  Future<List<SmartRule>> loadSmartRules();
+  Future<void> upsertSmartRule(SmartRule rule);
+  Future<void> deleteSmartRule(String id);
+  Future<void> replaceAllSmartRules(List<SmartRule> rules);
+
   Future<void> saveSettings(PaceSettings settings);
   Future<void> clearAllData();
 }
@@ -59,6 +74,44 @@ class SqflitePaceRepository implements PaceRepository {
   static const _kTravelRate = 'pace_travel_exchange_rate';
   static const _kPrivacyBlur = 'pace_privacy_blur_enabled';
   static const _kShakeToBlur = 'pace_shake_to_blur_enabled';
+  static const _kHourlyRate = 'pace_hourly_rate';
+  static const _kLivePulse = 'pace_live_pulse_enabled';
+
+  Future<void> _createV6Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS wallets (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        balance REAL NOT NULL DEFAULT 0,
+        currency_code TEXT NOT NULL DEFAULT 'USD',
+        color_key TEXT NOT NULL DEFAULT 'sage',
+        icon_key TEXT NOT NULL DEFAULT 'savings',
+        sort_order INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS cooling_off (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        amount REAL NOT NULL,
+        category_id TEXT,
+        hours_of_work REAL NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'waiting'
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS smart_rules (
+        id TEXT PRIMARY KEY,
+        pattern TEXT NOT NULL DEFAULT '',
+        category_id TEXT,
+        action TEXT NOT NULL DEFAULT 'tag',
+        max_amount REAL,
+        active INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
+  }
 
   Future<void> _createRecurringTable(Database db) async {
     await db.execute('''
@@ -96,7 +149,7 @@ class SqflitePaceRepository implements PaceRepository {
     final dbPath = p.join(dir, 'pace_v1.db');
     _db = await openDatabase(
       dbPath,
-      version: 5,
+      version: 6,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE categories (
@@ -122,6 +175,7 @@ class SqflitePaceRepository implements PaceRepository {
             splits_json TEXT,
             original_currency TEXT,
             original_amount REAL,
+            wallet_id TEXT,
             created_at INTEGER NOT NULL
           )
         ''');
@@ -131,6 +185,7 @@ class SqflitePaceRepository implements PaceRepository {
             'CREATE INDEX idx_transactions_cat ON transactions(category_id)');
         await _createRecurringTable(db);
         await _createGoalsTable(db);
+        await _createV6Tables(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -169,6 +224,14 @@ class SqflitePaceRepository implements PaceRepository {
             await db.execute(
                 'ALTER TABLE transactions ADD COLUMN original_amount REAL');
           }
+        }
+        if (oldVersion < 6) {
+          final cols = await db.rawQuery('PRAGMA table_info(transactions)');
+          if (!cols.any((c) => c['name'] == 'wallet_id')) {
+            await db.execute(
+                'ALTER TABLE transactions ADD COLUMN wallet_id TEXT');
+          }
+          await _createV6Tables(db);
         }
       },
     );
@@ -239,6 +302,10 @@ class SqflitePaceRepository implements PaceRepository {
     final travelRate = prefs.getDouble(_kTravelRate) ?? 1.08;
     final privacyBlur = prefs.getBool(_kPrivacyBlur) ?? false;
     final shakeToBlur = prefs.getBool(_kShakeToBlur) ?? true;
+    final hourlyRate = prefs.containsKey(_kHourlyRate)
+        ? prefs.getDouble(_kHourlyRate)
+        : null;
+    final livePulse = prefs.getBool(_kLivePulse) ?? false;
 
     final mode = themeIndex >= 0 && themeIndex < ThemeMode.values.length
         ? ThemeMode.values[themeIndex]
@@ -266,6 +333,8 @@ class SqflitePaceRepository implements PaceRepository {
       travelExchangeRate: travelRate > 0 ? travelRate : 1.0,
       privacyBlurEnabled: privacyBlur,
       shakeToBlurEnabled: shakeToBlur,
+      hourlyRate: hourlyRate,
+      livePulseEnabled: livePulse,
     );
   }
 
@@ -397,6 +466,100 @@ class SqflitePaceRepository implements PaceRepository {
   }
 
   @override
+  Future<List<WalletAccount>> loadWallets() async {
+    final db = await _getDb();
+    final rows =
+        await db.query('wallets', orderBy: 'sort_order ASC, name ASC');
+    return rows.map(WalletAccount.fromMap).toList();
+  }
+
+  @override
+  Future<void> upsertWallet(WalletAccount wallet) async {
+    final db = await _getDb();
+    await db.insert('wallets', wallet.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  @override
+  Future<void> deleteWallet(String id) async {
+    final db = await _getDb();
+    await db.delete('wallets', where: 'id = ?', whereArgs: [id]);
+  }
+
+  @override
+  Future<void> replaceAllWallets(List<WalletAccount> wallets) async {
+    final db = await _getDb();
+    await db.transaction((txn) async {
+      await txn.delete('wallets');
+      for (final w in wallets) {
+        await txn.insert('wallets', w.toMap());
+      }
+    });
+  }
+
+  @override
+  Future<List<CoolingOffItem>> loadCoolingOffItems() async {
+    final db = await _getDb();
+    final rows = await db.query('cooling_off', orderBy: 'created_at DESC');
+    return rows.map(CoolingOffItem.fromMap).toList();
+  }
+
+  @override
+  Future<void> upsertCoolingOffItem(CoolingOffItem item) async {
+    final db = await _getDb();
+    await db.insert('cooling_off', item.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  @override
+  Future<void> deleteCoolingOffItem(String id) async {
+    final db = await _getDb();
+    await db.delete('cooling_off', where: 'id = ?', whereArgs: [id]);
+  }
+
+  @override
+  Future<void> replaceAllCoolingOffItems(List<CoolingOffItem> items) async {
+    final db = await _getDb();
+    await db.transaction((txn) async {
+      await txn.delete('cooling_off');
+      for (final it in items) {
+        await txn.insert('cooling_off', it.toMap());
+      }
+    });
+  }
+
+  @override
+  Future<List<SmartRule>> loadSmartRules() async {
+    final db = await _getDb();
+    final rows = await db.query('smart_rules');
+    return rows.map(SmartRule.fromMap).toList();
+  }
+
+  @override
+  Future<void> upsertSmartRule(SmartRule rule) async {
+    final db = await _getDb();
+    await db.insert('smart_rules', rule.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  @override
+  Future<void> deleteSmartRule(String id) async {
+    final db = await _getDb();
+    await db.delete('smart_rules', where: 'id = ?', whereArgs: [id]);
+  }
+
+  @override
+  Future<void> replaceAllSmartRules(List<SmartRule> rules) async {
+    final db = await _getDb();
+    await db.transaction((txn) async {
+      await txn.delete('smart_rules');
+      for (final r in rules) {
+        await txn.insert('smart_rules', r.toMap());
+      }
+    });
+  }
+
+  @override
   Future<void> saveSettings(PaceSettings settings) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kCurrency, settings.currencyCode);
@@ -432,6 +595,12 @@ class SqflitePaceRepository implements PaceRepository {
     await prefs.setDouble(_kTravelRate, settings.travelExchangeRate);
     await prefs.setBool(_kPrivacyBlur, settings.privacyBlurEnabled);
     await prefs.setBool(_kShakeToBlur, settings.shakeToBlurEnabled);
+    if (settings.hourlyRate != null && settings.hourlyRate! > 0) {
+      await prefs.setDouble(_kHourlyRate, settings.hourlyRate!);
+    } else {
+      await prefs.remove(_kHourlyRate);
+    }
+    await prefs.setBool(_kLivePulse, settings.livePulseEnabled);
   }
 
   @override
@@ -441,6 +610,9 @@ class SqflitePaceRepository implements PaceRepository {
       await txn.delete('transactions');
       await txn.delete('recurring_rules');
       await txn.delete('savings_goals');
+      await txn.delete('wallets');
+      await txn.delete('cooling_off');
+      await txn.delete('smart_rules');
       await txn.delete('categories');
     });
   }
@@ -452,17 +624,26 @@ class MemoryPaceRepository implements PaceRepository {
     List<TransactionItem>? initialTransactions,
     List<RecurringRule>? initialRecurringRules,
     List<SavingsGoal>? initialSavingsGoals,
+    List<WalletAccount>? initialWallets,
+    List<CoolingOffItem>? initialCoolingOff,
+    List<SmartRule>? initialSmartRules,
     PaceSettings? initialSettings,
   })  : _categories = List.of(initialCategories ?? []),
         _transactions = List.of(initialTransactions ?? []),
         _recurring = List.of(initialRecurringRules ?? []),
         _goals = List.of(initialSavingsGoals ?? []),
+        _wallets = List.of(initialWallets ?? []),
+        _coolingOff = List.of(initialCoolingOff ?? []),
+        _smartRules = List.of(initialSmartRules ?? []),
         _settings = initialSettings ?? const PaceSettings();
 
   List<BudgetCategory> _categories;
   List<TransactionItem> _transactions;
   List<RecurringRule> _recurring;
   List<SavingsGoal> _goals;
+  List<WalletAccount> _wallets;
+  List<CoolingOffItem> _coolingOff;
+  List<SmartRule> _smartRules;
   PaceSettings _settings;
 
   @override
@@ -571,6 +752,76 @@ class MemoryPaceRepository implements PaceRepository {
   }
 
   @override
+  Future<List<WalletAccount>> loadWallets() async => List.of(_wallets);
+
+  @override
+  Future<void> upsertWallet(WalletAccount wallet) async {
+    final i = _wallets.indexWhere((w) => w.id == wallet.id);
+    if (i >= 0) {
+      _wallets[i] = wallet;
+    } else {
+      _wallets.add(wallet);
+    }
+  }
+
+  @override
+  Future<void> deleteWallet(String id) async {
+    _wallets.removeWhere((w) => w.id == id);
+  }
+
+  @override
+  Future<void> replaceAllWallets(List<WalletAccount> wallets) async {
+    _wallets = List.of(wallets);
+  }
+
+  @override
+  Future<List<CoolingOffItem>> loadCoolingOffItems() async =>
+      List.of(_coolingOff);
+
+  @override
+  Future<void> upsertCoolingOffItem(CoolingOffItem item) async {
+    final i = _coolingOff.indexWhere((c) => c.id == item.id);
+    if (i >= 0) {
+      _coolingOff[i] = item;
+    } else {
+      _coolingOff.insert(0, item);
+    }
+  }
+
+  @override
+  Future<void> deleteCoolingOffItem(String id) async {
+    _coolingOff.removeWhere((c) => c.id == id);
+  }
+
+  @override
+  Future<void> replaceAllCoolingOffItems(List<CoolingOffItem> items) async {
+    _coolingOff = List.of(items);
+  }
+
+  @override
+  Future<List<SmartRule>> loadSmartRules() async => List.of(_smartRules);
+
+  @override
+  Future<void> upsertSmartRule(SmartRule rule) async {
+    final i = _smartRules.indexWhere((r) => r.id == rule.id);
+    if (i >= 0) {
+      _smartRules[i] = rule;
+    } else {
+      _smartRules.add(rule);
+    }
+  }
+
+  @override
+  Future<void> deleteSmartRule(String id) async {
+    _smartRules.removeWhere((r) => r.id == id);
+  }
+
+  @override
+  Future<void> replaceAllSmartRules(List<SmartRule> rules) async {
+    _smartRules = List.of(rules);
+  }
+
+  @override
   Future<void> saveSettings(PaceSettings settings) async {
     _settings = settings;
   }
@@ -581,6 +832,9 @@ class MemoryPaceRepository implements PaceRepository {
     _transactions.clear();
     _recurring.clear();
     _goals.clear();
+    _wallets.clear();
+    _coolingOff.clear();
+    _smartRules.clear();
   }
 }
 
@@ -780,20 +1034,27 @@ class PaceExportHelper {
     List<TransactionItem> transactions,
     List<RecurringRule> recurringRules,
     List<SavingsGoal> savingsGoals,
-    PaceSettings settings,
-  ) {
+    PaceSettings settings, {
+    List<WalletAccount> wallets = const [],
+    List<CoolingOffItem> coolingOffItems = const [],
+    List<SmartRule> smartRules = const [],
+  }) {
     return const JsonEncoder.withIndent('  ').convert({
       'app': 'Pace',
-      'version': 4,
+      'version': 5,
       'exportedAt': DateTime.now().toIso8601String(),
       'currencyCode': settings.currencyCode,
       'monthlyBudgetOverride': settings.monthlyBudgetOverride,
       'monthStartDay': settings.monthStartDay,
       'rolloverEnabled': settings.rolloverEnabled,
+      'hourlyRate': settings.hourlyRate,
       'categories': categories.map((c) => c.toMap()).toList(),
       'transactions': transactions.map((t) => t.toMap()).toList(),
       'recurringRules': recurringRules.map((r) => r.toMap()).toList(),
       'savingsGoals': savingsGoals.map((g) => g.toMap()).toList(),
+      'wallets': wallets.map((w) => w.toMap()).toList(),
+      'coolingOffItems': coolingOffItems.map((c) => c.toMap()).toList(),
+      'smartRules': smartRules.map((r) => r.toMap()).toList(),
     });
   }
 
@@ -822,13 +1083,29 @@ class PaceExportHelper {
         .cast<Map<String, dynamic>>()
         .map(SavingsGoal.fromMap)
         .toList();
+    final walletList = (decoded['wallets'] as List<dynamic>? ?? [])
+        .cast<Map<String, dynamic>>()
+        .map(WalletAccount.fromMap)
+        .toList();
+    final coolingList = (decoded['coolingOffItems'] as List<dynamic>? ?? [])
+        .cast<Map<String, dynamic>>()
+        .map(CoolingOffItem.fromMap)
+        .toList();
+    final ruleList = (decoded['smartRules'] as List<dynamic>? ?? [])
+        .cast<Map<String, dynamic>>()
+        .map(SmartRule.fromMap)
+        .toList();
 
     final overrideRaw = decoded['monthlyBudgetOverride'];
+    final hourlyRaw = decoded['hourlyRate'];
     return PaceBackupData(
       categories: catList,
       transactions: txList,
       recurringRules: recList,
       savingsGoals: goalList,
+      wallets: walletList,
+      coolingOffItems: coolingList,
+      smartRules: ruleList,
       currencyCode: (decoded['currencyCode'] as String?) ?? 'USD',
       monthlyBudgetOverride:
           overrideRaw is num ? overrideRaw.toDouble() : null,
@@ -838,6 +1115,7 @@ class PaceExportHelper {
       rolloverEnabled: decoded['rolloverEnabled'] is bool
           ? decoded['rolloverEnabled'] as bool
           : null,
+      hourlyRate: hourlyRaw is num ? hourlyRaw.toDouble() : null,
     );
   }
 

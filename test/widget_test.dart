@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pace/data/pace_database.dart';
 import 'package:pace/main.dart';
 import 'package:pace/models/models.dart';
+import 'package:pace/services/pace_insights.dart';
 import 'package:pace/services/pace_parsers.dart';
 import 'package:pace/state/pace_controller.dart';
 
@@ -652,5 +653,134 @@ void main() {
     // Wrapped stats
     final stats = ctrl.wrappedStatsForMonth(DateTime(2026, 12, 1));
     expect(stats.noSpendDays, greaterThan(0));
+  });
+
+  test('v1.5 insights, cooling-off, wallets, smart rules, and radar work',
+      () async {
+    final fixedNow = DateTime(2026, 12, 22, 12, 0);
+    final repo = MemoryPaceRepository(
+      initialCategories: defaultPaceCategories(),
+      initialTransactions: [
+        TransactionItem(
+          id: 'sub_old',
+          title: 'Spotify',
+          amount: 10.99,
+          isIncome: false,
+          categoryId: 'cat_bills',
+          date: DateTime(2026, 11, 15, 9),
+          createdAt: DateTime(2026, 11, 15, 9),
+        ),
+        TransactionItem(
+          id: 'sub_new',
+          title: 'Spotify',
+          amount: 13.99,
+          isIncome: false,
+          categoryId: 'cat_bills',
+          date: DateTime(2026, 12, 15, 9),
+          createdAt: DateTime(2026, 12, 15, 9),
+        ),
+      ],
+      initialWallets: const [
+        WalletAccount(
+          id: 'w_bank',
+          name: 'Main Bank',
+          balance: 1000,
+          iconKey: 'bank',
+          colorKey: 'sage',
+          sortOrder: 0,
+        ),
+        WalletAccount(
+          id: 'w_cash',
+          name: 'Cash',
+          balance: 200,
+          iconKey: 'cash',
+          colorKey: 'butter',
+          sortOrder: 1,
+        ),
+      ],
+      initialSmartRules: const [
+        SmartRule(
+          id: 'sr_uber',
+          pattern: 'UBER',
+          categoryId: 'cat_transport',
+          action: 'tag',
+        ),
+        SmartRule(
+          id: 'sr_auth',
+          pattern: '',
+          maxAmount: 0.50,
+          action: 'ignore',
+        ),
+      ],
+      initialSettings: const PaceSettings(
+        hasCompletedOnboarding: true,
+        hourlyRate: 25,
+      ),
+    );
+    final ctrl = PaceController(
+      repository: repo,
+      clock: () => fixedNow,
+      initialAndroidSdkInt: 34,
+    );
+    await ctrl.init();
+
+    // Subscription Radar detects Spotify price hike
+    final radar = ctrl.subscriptionRadar;
+    expect(radar.length, 1);
+    expect(radar.first.title, 'Spotify');
+    expect(radar.first.priceHikeDelta, closeTo(3.0, 0.01));
+    expect(ctrl.subscriptionYearlyBleed, closeTo(13.99 * 12, 0.1));
+
+    // Should I Buy simulator
+    final sim = ctrl.simulatePurchase(250);
+    expect(sim.hoursOfWork, closeTo(10.0, 0.01));
+    expect(sim.dailyAfter, lessThan(sim.dailyBefore));
+
+    // Cooling-Off Vault tracks saved money by skipping
+    await ctrl.addCoolingOffItem(
+      title: 'Mechanical Keyboard',
+      amount: 180,
+      categoryId: 'cat_fun',
+    );
+    expect(ctrl.waitingCoolingOffItems.length, 1);
+    await ctrl.skipCoolingOffItem(ctrl.waitingCoolingOffItems.first.id);
+    expect(ctrl.waitingCoolingOffItems, isEmpty);
+    expect(ctrl.totalSavedBySkipping, closeTo(180, 0.01));
+
+    // Wallets transfer moves money cleanly without changing net cash or spending
+    final spentBefore = ctrl.monthSpent;
+    await ctrl.transferBetweenWallets(
+      fromId: 'w_bank',
+      toId: 'w_cash',
+      amount: 150,
+    );
+    expect(ctrl.netLiquidCash, closeTo(1200, 0.01));
+    expect(ctrl.monthSpent, closeTo(spentBefore, 0.01));
+
+    // Smart rules matcher
+    expect(
+      PaceInsights.matchRule(
+        rules: ctrl.smartRules,
+        title: 'Uber Trip',
+        amount: 14.50,
+      )?.categoryId,
+      'cat_transport',
+    );
+    expect(
+      PaceInsights.matchRule(
+        rules: ctrl.smartRules,
+        title: 'Card Check',
+        amount: 0.10,
+      )?.action,
+      'ignore',
+    );
+
+    // Merchant Memory & Money Flow Sankey
+    final memory = ctrl.merchantMemory;
+    expect(memory.first.title, 'Spotify');
+    expect(memory.first.visitCount, 2);
+    final flow = ctrl.moneyFlowForMonth(DateTime(2026, 12, 1));
+    expect(flow.targets, isNotEmpty);
+    expect(flow.savingsRatePct, greaterThan(0));
   });
 }

@@ -12,6 +12,13 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.net.Uri
+import android.nfc.NdefMessage
+import android.nfc.NdefRecord
+import android.nfc.NfcAdapter
+import android.nfc.Tag
+import android.nfc.tech.Ndef
+import android.nfc.tech.NdefFormatable
+import android.app.PendingIntent
 import android.os.Build
 import android.provider.Settings
 import android.speech.RecognizerIntent
@@ -48,12 +55,17 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
     private var accelerometer: Sensor? = null
     private var lastShakeMs = 0L
 
+    private var nfcAdapter: NfcAdapter? = null
+    private var pendingNfcWriteUri: String? = null
+    private var pendingNfcWriteResult: MethodChannel.Result? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         handleIncomingIntent(intent, emitLive = false)
 
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        nfcAdapter = NfcAdapter.getDefaultAdapter(this)
 
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).also { ch ->
             ch.setMethodCallHandler { call, result ->
@@ -114,6 +126,7 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
                         edit.putFloat("preset2Amount", (call.argument<Double>("preset2Amount") ?: 0.0).toFloat())
                         edit.putString("preset2CatId", call.argument<String>("preset2CatId") ?: "")
                         edit.putString("preset2Display", call.argument<String>("preset2Display") ?: "")
+                        edit.putString("sparklineCsv", call.argument<String>("sparklineCsv") ?: "")
 
                         edit.apply()
                         refreshAllWidgets()
@@ -161,6 +174,77 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
                     "cancelDailyReminder" -> {
                         PaceNotificationHelper.cancelDailyReminder(this)
                         result.success(null)
+                    }
+
+                    "updateLivePulse" -> {
+                        val title = call.argument<String>("title") ?: "Pace"
+                        val subtitle = call.argument<String>("subtitle") ?: ""
+                        val pct = call.argument<Int>("progressPercent") ?: 0
+                        PaceLivePulseHelper.showOrUpdate(this, title, subtitle, pct)
+                        result.success(null)
+                    }
+
+                    "cancelLivePulse" -> {
+                        PaceLivePulseHelper.cancel(this)
+                        result.success(null)
+                    }
+
+                    "prepareNfcTagWrite" -> {
+                        val uri = call.argument<String>("uri")
+                        if (nfcAdapter == null || !nfcAdapter!!.isEnabled) {
+                            result.error("NFC_OFF", "Enable NFC on your phone first", null)
+                        } else if (uri.isNullOrBlank()) {
+                            result.error("NFC_BAD_URI", "Missing tag URI", null)
+                        } else {
+                            pendingNfcWriteResult?.success(false)
+                            pendingNfcWriteUri = uri
+                            pendingNfcWriteResult = result
+                        }
+                    }
+
+                    "cancelNfcTagWrite" -> {
+                        pendingNfcWriteUri = null
+                        pendingNfcWriteResult?.success(false)
+                        pendingNfcWriteResult = null
+                        result.success(null)
+                    }
+
+                    "isNfcAvailable" -> {
+                        result.success(nfcAdapter != null && nfcAdapter!!.isEnabled)
+                    }
+
+                    "startLanSyncHost" -> {
+                        val localJson = call.argument<String>("localJson") ?: "{}"
+                        try {
+                            val info = PaceLanSyncServer.startHost(localJson) { clientJson ->
+                                runOnUiThread {
+                                    methodChannel?.invokeMethod("onLanSyncReceived", clientJson)
+                                }
+                            }
+                            result.success(info)
+                        } catch (e: Exception) {
+                            result.error("SYNC_ERROR", e.message ?: "Could not start Wi-Fi sync", null)
+                        }
+                    }
+
+                    "stopLanSyncHost" -> {
+                        PaceLanSyncServer.stopHost()
+                        result.success(null)
+                    }
+
+                    "connectLanSyncClient" -> {
+                        val uri = call.argument<String>("pairingUri") ?: ""
+                        val localJson = call.argument<String>("localJson") ?: "{}"
+                        Thread {
+                            try {
+                                val remoteJson = PaceLanSyncServer.connectClient(uri, localJson)
+                                runOnUiThread { result.success(remoteJson) }
+                            } catch (e: Exception) {
+                                runOnUiThread {
+                                    result.error("SYNC_ERROR", e.message ?: "Could not connect over Wi-Fi", null)
+                                }
+                            }
+                        }.start()
                     }
 
                     "extractReceiptText" -> {
@@ -330,11 +414,31 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
         accelerometer?.let {
             sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
         }
+        nfcAdapter?.let { adapter ->
+            try {
+                val nfcIntent = Intent(this, javaClass).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                val pi = PendingIntent.getActivity(
+                    this,
+                    9601,
+                    nfcIntent,
+                    PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+                adapter.enableForegroundDispatch(this, pi, null, null)
+            } catch (_: Exception) {}
+        }
     }
 
     override fun onPause() {
         sensorManager?.unregisterListener(this)
+        try {
+            nfcAdapter?.disableForegroundDispatch(this)
+        } catch (_: Exception) {}
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        PaceLanSyncServer.stopHost()
+        super.onDestroy()
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
@@ -391,6 +495,35 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
     private fun handleIncomingIntent(intent: Intent?, emitLive: Boolean) {
         if (intent == null) return
 
+        // If user armed NFC Tag Writer, write URI to the tapped tag first
+        val writeUri = pendingNfcWriteUri
+        if (writeUri != null &&
+            (intent.action == NfcAdapter.ACTION_TAG_DISCOVERED ||
+                intent.action == NfcAdapter.ACTION_NDEF_DISCOVERED ||
+                intent.action == NfcAdapter.ACTION_TECH_DISCOVERED)
+        ) {
+            @Suppress("DEPRECATION")
+            val tag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(NfcAdapter.EXTRA_TAG, Tag::class.java)
+            } else {
+                intent.getParcelableExtra(NfcAdapter.EXTRA_TAG)
+            }
+            if (tag != null) {
+                val ok = writeNdefUriToTag(tag, writeUri)
+                pendingNfcWriteUri = null
+                pendingNfcWriteResult?.success(ok)
+                pendingNfcWriteResult = null
+                return
+            }
+        }
+
+        // Handle NFC tag / deep-link instant expense log (`pace://log?title=...&amount=...`)
+        val dataUri = intent.data
+        if (dataUri != null && dataUri.scheme == "pace" && dataUri.host == "log") {
+            emitOrQueue("nfc_log", dataUri.toString(), emitLive)
+            return
+        }
+
         // Handle Android Share-Sheet payments (image or text)
         if (intent.action == Intent.ACTION_SEND) {
             val type = intent.type ?: ""
@@ -422,6 +555,34 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
             emitOrQueue(ACTION_ADD_EXPENSE, null, emitLive)
         } else if (extra == "open_captures") {
             emitOrQueue("open_captures", null, emitLive)
+        } else if (extra == "scan_receipt") {
+            emitOrQueue("scan_receipt", null, emitLive)
+        }
+    }
+
+    private fun writeNdefUriToTag(tag: Tag, uriString: String): Boolean {
+        return try {
+            val record = NdefRecord.createUri(uriString)
+            val message = NdefMessage(arrayOf(record))
+            val ndef = Ndef.get(tag)
+            if (ndef != null) {
+                ndef.connect()
+                if (!ndef.isWritable) {
+                    ndef.close()
+                    return false
+                }
+                ndef.writeNdefMessage(message)
+                ndef.close()
+                true
+            } else {
+                val format = NdefFormatable.get(tag) ?: return false
+                format.connect()
+                format.format(message)
+                format.close()
+                true
+            }
+        } catch (_: Exception) {
+            false
         }
     }
 

@@ -26,13 +26,21 @@ class PacePlatform {
 
   static void Function(PacePlatformAction action)? _onAction;
   static void Function()? _onShake;
+  static void Function(String jsonPayload)? _onLanSyncReceived;
+
+  static void setLanSyncHandler(
+      void Function(String jsonPayload)? handler) {
+    _onLanSyncReceived = handler;
+  }
 
   static void setHandlers({
     void Function(PacePlatformAction action)? onAction,
     void Function()? onShake,
+    void Function(String jsonPayload)? onLanSyncReceived,
   }) {
     _onAction = onAction;
     _onShake = onShake;
+    _onLanSyncReceived = onLanSyncReceived;
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onShortcutAction') {
         final args = call.arguments;
@@ -47,6 +55,11 @@ class PacePlatform {
         }
       } else if (call.method == 'onShake') {
         _onShake?.call();
+      } else if (call.method == 'onLanSyncReceived') {
+        final raw = call.arguments as String?;
+        if (raw != null && raw.isNotEmpty) {
+          _onLanSyncReceived?.call(raw);
+        }
       }
     });
   }
@@ -110,6 +123,7 @@ class PacePlatform {
     double? preset2Amount,
     String? preset2CatId,
     String? preset2Display,
+    String? sparklineCsv,
   }) async {
     try {
       await _channel.invokeMethod<void>('updateWidget', {
@@ -127,6 +141,7 @@ class PacePlatform {
         'preset2Amount': preset2Amount ?? 0.0,
         'preset2CatId': preset2CatId ?? '',
         'preset2Display': preset2Display ?? '',
+        'sparklineCsv': sparklineCsv ?? '',
       });
     } catch (_) {
       // Safe no-op on tests or non-Android platforms.
@@ -178,6 +193,82 @@ class PacePlatform {
     try {
       await _channel.invokeMethod<void>('cancelDailyReminder');
     } catch (_) {}
+  }
+
+  // ---- Lockscreen Live Pulse ----
+
+  static Future<void> updateLivePulse({
+    required String title,
+    required String subtitle,
+    required int progressPercent,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>('updateLivePulse', {
+        'title': title,
+        'subtitle': subtitle,
+        'progressPercent': progressPercent.clamp(0, 100),
+      });
+    } catch (_) {}
+  }
+
+  static Future<void> cancelLivePulse() async {
+    try {
+      await _channel.invokeMethod<void>('cancelLivePulse');
+    } catch (_) {}
+  }
+
+  // ---- NFC Tag Instant Logger ----
+
+  static Future<bool> isNfcAvailable() async {
+    try {
+      final ok = await _channel
+          .invokeMethod<bool>('isNfcAvailable')
+          .timeout(const Duration(milliseconds: 500));
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> prepareNfcTagWrite(String uri) async {
+    final ok = await _channel
+        .invokeMethod<bool>('prepareNfcTagWrite', {'uri': uri});
+    return ok ?? false;
+  }
+
+  static Future<void> cancelNfcTagWrite() async {
+    try {
+      await _channel.invokeMethod<void>('cancelNfcTagWrite');
+    } catch (_) {}
+  }
+
+  // ---- Zero-Knowledge Local Wi-Fi Sync ----
+
+  static Future<Map<String, Object?>?> startLanSyncHost(String localJson) async {
+    final raw = await _channel.invokeMethod<Map>('startLanSyncHost', {
+      'localJson': localJson,
+    });
+    return raw?.cast<String, Object?>();
+  }
+
+  static Future<void> stopLanSyncHost() async {
+    try {
+      await _channel.invokeMethod<void>('stopLanSyncHost');
+    } catch (_) {}
+  }
+
+  static Future<String> connectLanSyncClient({
+    required String pairingUri,
+    required String localJson,
+  }) async {
+    final remote = await _channel.invokeMethod<String>('connectLanSyncClient', {
+      'pairingUri': pairingUri,
+      'localJson': localJson,
+    });
+    if (remote == null || remote.isEmpty) {
+      throw const FormatException('Empty sync response.');
+    }
+    return remote;
   }
 
   // ---- Offline ML Kit OCR ----

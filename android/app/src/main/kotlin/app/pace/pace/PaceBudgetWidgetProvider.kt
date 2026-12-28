@@ -5,6 +5,13 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Shader
 import android.view.View
 import android.widget.RemoteViews
 
@@ -45,6 +52,17 @@ class PaceBudgetWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_progress_over, if (isOver) View.VISIBLE else View.GONE)
             views.setProgressBar(R.id.widget_progress, 100, progressPercent, false)
             views.setProgressBar(R.id.widget_progress_over, 100, 100, false)
+
+            val sparkRaw = prefs.getString("sparklineCsv", "") ?: ""
+            val sparkValues = sparkRaw.split(',')
+                .mapNotNull { it.trim().toFloatOrNull() }
+            if (sparkValues.size >= 2) {
+                val bmp = renderSparkline(sparkValues, isOver)
+                views.setImageViewBitmap(R.id.widget_sparkline, bmp)
+                views.setViewVisibility(R.id.widget_sparkline, View.VISIBLE)
+            } else {
+                views.setViewVisibility(R.id.widget_sparkline, View.GONE)
+            }
 
             val p1Title = prefs.getString("preset1Title", "") ?: ""
             val p1Amount = prefs.getFloat("preset1Amount", 0f).toDouble()
@@ -129,6 +147,58 @@ class PaceBudgetWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_add_btn, addPending)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+
+        private fun renderSparkline(values: List<Float>, isOver: Boolean): Bitmap {
+            val w = 360
+            val h = 72
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            val maxV = (values.maxOrNull() ?: 1f).coerceAtLeast(1f)
+            val padY = 10f
+            val accent = if (isOver) Color.parseColor("#D67A72") else Color.parseColor("#7FB096")
+
+            val linePath = Path()
+            val fillPath = Path()
+            values.forEachIndexed { idx, v ->
+                val x = (idx.toFloat() / (values.size - 1).coerceAtLeast(1)) * (w - 14f) + 7f
+                val y = (h - padY) - ((v / maxV).coerceIn(0f, 1f) * (h - padY * 2))
+                if (idx == 0) {
+                    linePath.moveTo(x, y)
+                    fillPath.moveTo(x, h.toFloat())
+                    fillPath.lineTo(x, y)
+                } else {
+                    linePath.lineTo(x, y)
+                    fillPath.lineTo(x, y)
+                }
+            }
+            fillPath.lineTo(w - 7f, h.toFloat())
+            fillPath.close()
+
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, 0f, h.toFloat(),
+                    Color.argb(68, Color.red(accent), Color.green(accent), Color.blue(accent)),
+                    Color.argb(0, Color.red(accent), Color.green(accent), Color.blue(accent)),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawPath(fillPath, fillPaint)
+
+            val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = accent
+                strokeWidth = 4.2f
+                style = Paint.Style.STROKE
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            canvas.drawPath(linePath, strokePaint)
+
+            val lastX = w - 7f
+            val lastY = (h - padY) - ((values.last() / maxV).coerceIn(0f, 1f) * (h - padY * 2))
+            val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
+            canvas.drawCircle(lastX, lastY, 6f, dotPaint)
+            return bmp
         }
     }
 }

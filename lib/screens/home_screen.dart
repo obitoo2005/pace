@@ -6,6 +6,8 @@ import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
 import '../widgets/pace_widgets.dart';
 import 'auto_capture_screen.dart';
+import 'cooling_off_screen.dart';
+import 'should_i_buy_sheet.dart';
 import 'splits_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -337,7 +339,74 @@ class HomeScreen extends StatelessWidget {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 14),
+                    Center(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          ActionChip(
+                            avatar: Icon(
+                              Icons.calculate_outlined,
+                              size: 15,
+                              color: c.ink,
+                            ),
+                            label: Text(
+                              'Should I buy?',
+                              style: t.bodySmall?.copyWith(
+                                color: c.ink,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            backgroundColor: c.surface,
+                            side: BorderSide(
+                              color: c.isDark ? c.border : c.divider,
+                              width: 0.8,
+                            ),
+                            shape: const StadiumBorder(),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              showShouldIBuySheet(
+                                context,
+                                controller: controller,
+                              );
+                            },
+                          ),
+                          if (controller.waitingCoolingOffItems.isNotEmpty)
+                            ActionChip(
+                              avatar: Icon(
+                                Icons.hourglass_bottom_rounded,
+                                size: 15,
+                                color: c.amber,
+                              ),
+                              label: Text(
+                                '${controller.waitingCoolingOffItems.length} cooling off',
+                                style: t.bodySmall?.copyWith(
+                                  color: c.amber,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              backgroundColor: c.amberMist,
+                              side: BorderSide.none,
+                              shape: const StadiumBorder(),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () {
+                                HapticFeedback.selectionClick();
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => CoolingOffScreen(
+                                      controller: controller,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 22),
 
                     // Top Categories Card
                     if (topCategories.isNotEmpty)

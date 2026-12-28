@@ -9,6 +9,7 @@ import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
 import '../widgets/pace_widgets.dart';
 import 'add_expense_sheet.dart';
+import 'subscriptions_screen.dart';
 import 'wrapped_sheet.dart';
 
 class SummaryScreen extends StatefulWidget {
@@ -53,6 +54,18 @@ class _SummaryScreenState extends State<SummaryScreen> {
               children: [
                 Text('Summary', style: t.headlineMedium),
                 const Spacer(),
+                IconButton(
+                  tooltip: 'Subscription radar',
+                  icon: Icon(Icons.radar_rounded, size: 21, color: c.muted),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => SubscriptionsScreen(controller: ctrl),
+                      ),
+                    );
+                  },
+                ),
                 IconButton(
                   tooltip: 'Share recap card',
                   icon: Icon(Icons.auto_awesome_outlined,
@@ -175,6 +188,10 @@ class _SummaryScreenState extends State<SummaryScreen> {
 
         // Scrubbable Cumulative Pace Chart (Expected vs. Actual)
         _PaceCurveCard(controller: ctrl, month: ctrl.selectedMonth),
+        const SizedBox(height: 16),
+
+        // Money Flow Sankey Ribbon Card
+        _MoneyFlowSankeyCard(controller: ctrl, month: ctrl.selectedMonth),
         const SizedBox(height: 16),
 
         // Clean pastel horizontal bar chart (no gridlines, no clutter)
@@ -303,6 +320,10 @@ class _SummaryScreenState extends State<SummaryScreen> {
             ],
           ),
         ),
+        const SizedBox(height: 16),
+
+        // Merchant Memory Card
+        _MerchantMemoryCard(controller: ctrl),
       ],
     );
   }
@@ -887,6 +908,337 @@ class _PaceCurveCardState extends State<_PaceCurveCard> {
   }
 }
 
+/// Smooth curved pastel Money Flow Sankey card showing Income/Budget split.
+class _MoneyFlowSankeyCard extends StatelessWidget {
+  const _MoneyFlowSankeyCard({
+    required this.controller,
+    required this.month,
+  });
+
+  final PaceController controller;
+  final DateTime month;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pace;
+    final t = Theme.of(context).textTheme;
+    final flow = controller.moneyFlowForMonth(month);
+    if (flow.sourceAmount <= 0.01 || flow.targets.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return PaceCard(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('MONEY FLOW', style: t.labelSmall),
+              const Spacer(),
+              Text(
+                '${flow.savingsRatePct}% left',
+                style: PaceTheme.tabular(
+                  t.bodySmall!.copyWith(
+                    color: c.sage,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: math.max(128.0, flow.targets.length * 30.0),
+            child: Row(
+              children: [
+                // Left source node label
+                SizedBox(
+                  width: 68,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        flow.sourceLabel,
+                        style: t.bodySmall?.copyWith(fontSize: 11.5),
+                      ),
+                      const SizedBox(height: 2),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          controller.displayMoney(flow.sourceAmount),
+                          style: PaceTheme.tabular(
+                            t.titleSmall!.copyWith(fontSize: 13.5),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // Curved pastel ribbons
+                Expanded(
+                  child: CustomPaint(
+                    size: Size.infinite,
+                    painter: _SankeyPainter(
+                      flow: flow,
+                      isDark: c.isDark,
+                      sourceColor: c.ink.withValues(alpha: 0.72),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                // Right target node labels
+                SizedBox(
+                  width: 96,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: flow.targets.map((target) {
+                      final color = CategoryPalette.byKey(target.colorKey)
+                          .accent(c.isDark);
+                      return Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: color,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              target.label,
+                              style: t.bodySmall?.copyWith(fontSize: 11),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            controller.displayMoney(target.amount),
+                            style: PaceTheme.tabular(
+                              TextStyle(
+                                fontFamily: PaceTheme.fontFamily,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: c.ink,
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SankeyPainter extends CustomPainter {
+  _SankeyPainter({
+    required this.flow,
+    required this.isDark,
+    required this.sourceColor,
+  });
+
+  final MoneyFlowData flow;
+  final bool isDark;
+  final Color sourceColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final total = flow.targets.fold<double>(0.0, (s, t) => s + t.amount);
+    if (total <= 0.01) return;
+
+    const gap = 5.0;
+    final usableH = size.height - gap * (flow.targets.length - 1);
+    final srcBarW = 6.0;
+    final dstBarW = 6.0;
+    final startX = srcBarW;
+    final endX = size.width - dstBarW;
+
+    double srcY = 0;
+    double dstY = 0;
+
+    for (final target in flow.targets) {
+      final frac = (target.amount / total).clamp(0.03, 1.0);
+      final bandH = math.max(5.0, usableH * frac);
+      final color = CategoryPalette.byKey(target.colorKey).accent(isDark);
+
+      final path = Path()
+        ..moveTo(startX, srcY)
+        ..cubicTo(
+          startX + (endX - startX) * 0.45,
+          srcY,
+          startX + (endX - startX) * 0.55,
+          dstY,
+          endX,
+          dstY,
+        )
+        ..lineTo(endX, dstY + bandH)
+        ..cubicTo(
+          startX + (endX - startX) * 0.55,
+          dstY + bandH,
+          startX + (endX - startX) * 0.45,
+          srcY + bandH,
+          startX,
+          srcY + bandH,
+        )
+        ..close();
+
+      final paint = Paint()
+        ..style = PaintingStyle.fill
+        ..color = color.withValues(alpha: isDark ? 0.52 : 0.44);
+      canvas.drawPath(path, paint);
+
+      // Rounded target cap bar
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(endX, dstY, dstBarW, bandH),
+          const Radius.circular(3),
+        ),
+        Paint()..color = color,
+      );
+
+      srcY += bandH + gap;
+      dstY += bandH + gap;
+    }
+
+    // Source bar
+    final srcTotalH = math.min(size.height, math.max(8.0, srcY - gap));
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(0, 0, srcBarW, srcTotalH),
+        const Radius.circular(3),
+      ),
+      Paint()..color = sourceColor,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SankeyPainter old) =>
+      old.flow.sourceAmount != flow.sourceAmount ||
+      old.flow.targets.length != flow.targets.length ||
+      old.isDark != isDark;
+}
+
+/// Lifetime & monthly merchant spending memory card.
+class _MerchantMemoryCard extends StatelessWidget {
+  const _MerchantMemoryCard({required this.controller});
+
+  final PaceController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pace;
+    final t = Theme.of(context).textTheme;
+    final merchants = controller.merchantMemory.take(5).toList();
+    if (merchants.isEmpty) return const SizedBox.shrink();
+
+    return PaceCard(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('MERCHANT MEMORY', style: t.labelSmall),
+          const SizedBox(height: 12),
+          ...List.generate(merchants.length, (i) {
+            final m = merchants[i];
+            final cat = controller.categoryById(m.categoryId);
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Row(
+                    children: [
+                      PaceCategoryBadge(
+                        category: cat,
+                        size: 32,
+                        iconSize: 16,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    m.title,
+                                    style: t.bodyLarge?.copyWith(fontSize: 14),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                if (m.priceHikeDelta > 0.05) ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: c.dangerMist,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      '+${controller.displayMoney(m.priceHikeDelta)}',
+                                      style: PaceTheme.tabular(
+                                        TextStyle(
+                                          fontFamily: PaceTheme.fontFamily,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: c.danger,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            Text(
+                              '${m.visitCount} ${m.visitCount == 1 ? 'visit' : 'visits'} · avg ${controller.displayMoney(m.averageAmount)}',
+                              style: t.bodySmall?.copyWith(fontSize: 11.5),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        controller.displayMoney(
+                          m.thisMonthTotal > 0
+                              ? m.thisMonthTotal
+                              : m.lifetimeTotal,
+                        ),
+                        style: PaceTheme.tabular(
+                          t.titleSmall!.copyWith(fontSize: 13.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (i != merchants.length - 1)
+                  Divider(height: 1, indent: 44, color: c.divider),
+              ],
+            );
+          }),
+        ],
+      ),
+    );
+  }
+}
+
 class _PaceCurvePainter extends CustomPainter {
   _PaceCurvePainter({
     required this.points,
@@ -1070,6 +1422,7 @@ class _YearHeatmapCard extends StatelessWidget {
             ),
           ),
         ],
+
       ),
     );
   }

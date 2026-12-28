@@ -22,6 +22,7 @@ Future<void> showAddExpenseSheet(
   String? presetCategoryId,
   DateTime? presetDate,
   String? initialReceiptPath,
+  bool autoScanReceipt = false,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -35,6 +36,7 @@ Future<void> showAddExpenseSheet(
       presetCategoryId: presetCategoryId,
       presetDate: presetDate,
       initialReceiptPath: initialReceiptPath,
+      autoScanReceipt: autoScanReceipt,
     ),
   );
 }
@@ -46,6 +48,7 @@ class _AddExpenseSheet extends StatefulWidget {
     this.presetCategoryId,
     this.presetDate,
     this.initialReceiptPath,
+    this.autoScanReceipt = false,
   });
 
   final PaceController controller;
@@ -53,6 +56,7 @@ class _AddExpenseSheet extends StatefulWidget {
   final String? presetCategoryId;
   final DateTime? presetDate;
   final String? initialReceiptPath;
+  final bool autoScanReceipt;
 
   @override
   State<_AddExpenseSheet> createState() => _AddExpenseSheetState();
@@ -116,6 +120,10 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
     if (widget.initialReceiptPath != null && e == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _scanReceiptOcr(widget.initialReceiptPath!, autoFill: true);
+      });
+    } else if (widget.autoScanReceipt && e == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _pickReceipt();
       });
     }
   }

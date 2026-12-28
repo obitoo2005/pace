@@ -5,8 +5,11 @@ import '../models/models.dart';
 import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
 import '../widgets/pace_widgets.dart';
+import 'cooling_off_screen.dart';
 import 'goals_screen.dart';
 import 'recurring_screen.dart';
+import 'subscriptions_screen.dart';
+import 'wallets_screen.dart';
 
 class BudgetsScreen extends StatelessWidget {
   const BudgetsScreen({super.key, required this.controller});
@@ -216,6 +219,80 @@ class BudgetsScreen extends StatelessWidget {
                     icon: Icon(Icons.savings_outlined, size: 18, color: c.ink),
                     label: Text(
                       'Goals',
+                      style: t.titleSmall?.copyWith(color: c.ink),
+                    ),
+                    style: TextButton.styleFrom(
+                      backgroundColor: c.surfaceSubtle,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 12,
+                      ),
+                      shape: const StadiumBorder(),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              SubscriptionsScreen(controller: controller),
+                        ),
+                      );
+                    },
+                    icon: Icon(Icons.radar_rounded, size: 18, color: c.ink),
+                    label: Text(
+                      'Radar',
+                      style: t.titleSmall?.copyWith(color: c.ink),
+                    ),
+                    style: TextButton.styleFrom(
+                      backgroundColor: c.surfaceSubtle,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 12,
+                      ),
+                      shape: const StadiumBorder(),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              CoolingOffScreen(controller: controller),
+                        ),
+                      );
+                    },
+                    icon: Icon(Icons.hourglass_bottom_rounded,
+                        size: 18, color: c.amber),
+                    label: Text(
+                      'Vault',
+                      style: t.titleSmall?.copyWith(color: c.amber),
+                    ),
+                    style: TextButton.styleFrom(
+                      backgroundColor: c.amberMist,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 12,
+                      ),
+                      shape: const StadiumBorder(),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              WalletsScreen(controller: controller),
+                        ),
+                      );
+                    },
+                    icon: Icon(Icons.account_balance_wallet_outlined,
+                        size: 18, color: c.ink),
+                    label: Text(
+                      'Wallets',
                       style: t.titleSmall?.copyWith(color: c.ink),
                     ),
                     style: TextButton.styleFrom(
