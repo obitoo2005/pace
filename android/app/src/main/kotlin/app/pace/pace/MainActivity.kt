@@ -1,10 +1,12 @@
 package app.pace.pace
 
+import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import androidx.core.app.ActivityCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -16,10 +18,12 @@ class MainActivity : FlutterFragmentActivity() {
         const val EXTRA_ACTION = "pace_launch_action"
         const val ACTION_ADD_EXPENSE = "add_expense"
         const val WIDGET_PREFS = "pace_widget_prefs"
+        private const val REQ_POST_NOTIFICATIONS = 4021
     }
 
     private var pendingAction: String? = null
     private var methodChannel: MethodChannel? = null
+    private var pendingPermissionResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -58,9 +62,66 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(null)
                     }
 
+                    "requestNotificationPermission" -> {
+                        if (PaceNotificationHelper.hasNotificationPermission(this)) {
+                            PaceNotificationHelper.ensureChannels(this)
+                            result.success(true)
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            pendingPermissionResult?.success(false)
+                            pendingPermissionResult = result
+                            ActivityCompat.requestPermissions(
+                                this,
+                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                REQ_POST_NOTIFICATIONS
+                            )
+                        } else {
+                            result.success(true)
+                        }
+                    }
+
+                    "showBudgetAlert" -> {
+                        val id = call.argument<Int>("id") ?: 8001
+                        val title = call.argument<String>("title") ?: "Pace"
+                        val body = call.argument<String>("body") ?: ""
+                        PaceNotificationHelper.showNotification(
+                            context = this,
+                            channelId = PaceNotificationHelper.CHANNEL_ALERTS,
+                            id = id,
+                            title = title,
+                            body = body
+                        )
+                        result.success(null)
+                    }
+
+                    "scheduleDailyReminder" -> {
+                        val hour = call.argument<Int>("hour") ?: 21
+                        val minute = call.argument<Int>("minute") ?: 0
+                        PaceNotificationHelper.scheduleDailyReminder(this, hour, minute)
+                        result.success(null)
+                    }
+
+                    "cancelDailyReminder" -> {
+                        PaceNotificationHelper.cancelDailyReminder(this)
+                        result.success(null)
+                    }
+
                     else -> result.notImplemented()
                 }
             }
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_POST_NOTIFICATIONS) {
+            val granted = PaceNotificationHelper.hasNotificationPermission(this)
+            if (granted) PaceNotificationHelper.ensureChannels(this)
+            pendingPermissionResult?.success(granted)
+            pendingPermissionResult = null
         }
     }
 

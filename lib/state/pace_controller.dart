@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:intl/intl.dart';
@@ -5,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/pace_database.dart';
 import '../models/models.dart';
+import '../services/pace_backup_service.dart';
 import '../services/pace_platform.dart';
 
 class PaceController extends ChangeNotifier {
@@ -48,6 +50,12 @@ class PaceController extends ChangeNotifier {
   List<RecurringRule> _recurringRules = [];
   List<RecurringRule> get recurringRules => List.unmodifiable(_recurringRules);
 
+  List<SavingsGoal> _savingsGoals = [];
+  List<SavingsGoal> get savingsGoals => List.unmodifiable(_savingsGoals);
+
+  final Set<String> _alertedThresholds = {};
+  Timer? _autoBackupTimer;
+
   PaceSettings _settings = const PaceSettings();
   PaceSettings get settings => _settings;
 
@@ -62,15 +70,17 @@ class PaceController extends ChangeNotifier {
       _repo.loadCategories(),
       _repo.loadTransactions(),
       _repo.loadRecurringRules(),
+      _repo.loadSavingsGoals(),
       _repo.loadSettings(),
       if (_androidSdkInt == 0) PacePlatform.getSdkInt(),
     ]);
     _categories = results[0] as List<BudgetCategory>;
     _transactions = results[1] as List<TransactionItem>;
     _recurringRules = results[2] as List<RecurringRule>;
-    _settings = results[3] as PaceSettings;
-    if (results.length > 4) {
-      _androidSdkInt = results[4] as int;
+    _savingsGoals = results[3] as List<SavingsGoal>;
+    _settings = results[4] as PaceSettings;
+    if (results.length > 5) {
+      _androidSdkInt = results[5] as int;
     }
 
     if (_categories.isEmpty && !_settings.hasCompletedOnboarding) {
@@ -88,6 +98,18 @@ class PaceController extends ChangeNotifier {
     _isReady = true;
     notifyListeners();
     _syncWidget();
+    if (_settings.dailyReminderEnabled) {
+      PacePlatform.scheduleDailyReminder(
+        hour: _settings.dailyReminderHour,
+        minute: _settings.dailyReminderMinute,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _autoBackupTimer?.cancel();
+    super.dispose();
   }
 
   void _sortData() {
@@ -102,6 +124,10 @@ class PaceController extends ChangeNotifier {
     _recurringRules.sort((a, b) {
       final byDay = a.dayOfMonth.compareTo(b.dayOfMonth);
       return byDay != 0 ? byDay : a.title.compareTo(b.title);
+    });
+    _savingsGoals.sort((a, b) {
+      final order = a.sortOrder.compareTo(b.sortOrder);
+      return order != 0 ? order : a.name.compareTo(b.name);
     });
   }
 
@@ -365,6 +391,92 @@ class PaceController extends ChangeNotifier {
         .fold(0.0, (sum, t) => sum + t.amount);
   }
 
+  /// Smart quick-add presets derived from your most frequent real expenses.
+  List<QuickPreset> get frequentPresets {
+    final counts = <String, int>{};
+    final latest = <String, TransactionItem>{};
+    for (final tx in _transactions) {
+      if (tx.isIncome) continue;
+      final title = tx.title.trim();
+      if (title.isEmpty) continue;
+      final key = '${title.toLowerCase()}|${tx.categoryId ?? ''}';
+      counts[key] = (counts[key] ?? 0) + 1;
+      latest.putIfAbsent(key, () => tx);
+    }
+    final keys = counts.keys.toList()
+      ..sort((a, b) {
+        final byCount = counts[b]!.compareTo(counts[a]!);
+        if (byCount != 0) return byCount;
+        return latest[b]!.date.compareTo(latest[a]!.date);
+      });
+    return keys.take(4).map((k) {
+      final tx = latest[k]!;
+      return QuickPreset(
+        title: tx.title,
+        amount: tx.amount,
+        categoryId: tx.categoryId,
+        count: counts[k]!,
+      );
+    }).toList();
+  }
+
+  /// Daily expense totals keyed by day-of-month (1..31) for the given month.
+  Map<int, double> dailySpentMapForMonth(DateTime month) {
+    final map = <int, double>{};
+    for (final tx in _transactions) {
+      if (tx.isIncome) continue;
+      if (tx.date.year == month.year && tx.date.month == month.month) {
+        map[tx.date.day] = (map[tx.date.day] ?? 0) + tx.amount;
+      }
+    }
+    return map;
+  }
+
+  List<TransactionItem> transactionsForDay(DateTime day) {
+    return _transactions
+        .where((t) =>
+            t.date.year == day.year &&
+            t.date.month == day.month &&
+            t.date.day == day.day)
+        .toList();
+  }
+
+  // ---- Savings Goals ----
+
+  double get totalGoalsSaved =>
+      _savingsGoals.fold(0.0, (sum, g) => sum + g.savedAmount);
+
+  double get totalGoalsTarget =>
+      _savingsGoals.fold(0.0, (sum, g) => sum + g.targetAmount);
+
+  Future<void> saveSavingsGoal(SavingsGoal goal) async {
+    final idx = _savingsGoals.indexWhere((g) => g.id == goal.id);
+    if (idx >= 0) {
+      _savingsGoals[idx] = goal;
+    } else {
+      _savingsGoals.add(goal);
+    }
+    _sortData();
+    notifyListeners();
+    await _repo.upsertSavingsGoal(goal);
+    _scheduleAutoBackup();
+  }
+
+  Future<void> adjustGoalBalance(String goalId, double delta) async {
+    final idx = _savingsGoals.indexWhere((g) => g.id == goalId);
+    if (idx < 0) return;
+    final current = _savingsGoals[idx];
+    final nextSaved = math.max(0.0, current.savedAmount + delta);
+    await saveSavingsGoal(current.copyWith(savedAmount: nextSaved));
+  }
+
+  Future<void> deleteSavingsGoal(String id) async {
+    _savingsGoals.removeWhere((g) => g.id == id);
+    notifyListeners();
+    await _repo.deleteSavingsGoal(id);
+    _scheduleAutoBackup();
+  }
+
   // ---- Recurring Rules Engine ----
 
   /// Applies active recurring rules due in the current calendar month (idempotent).
@@ -442,13 +554,27 @@ class PaceController extends ChangeNotifier {
     notifyListeners();
     await _repo.upsertTransaction(item);
     _syncWidget();
+    _checkCategoryAlert(item);
+    _scheduleAutoBackup();
   }
 
   Future<void> deleteTransaction(String id) async {
+    String? receiptToDelete;
+    for (final t in _transactions) {
+      if (t.id == id) {
+        receiptToDelete = t.receiptPath;
+        break;
+      }
+    }
     _transactions.removeWhere((t) => t.id == id);
     notifyListeners();
     await _repo.deleteTransaction(id);
+    if (receiptToDelete != null) {
+      // Keep the file out of the way only if no other tx references it.
+      unawaited(PaceLocalFiles.deleteReceiptIfExists(receiptToDelete));
+    }
     _syncWidget();
+    _scheduleAutoBackup();
   }
 
   Future<void> restoreTransaction(TransactionItem item) async {
@@ -485,6 +611,10 @@ class PaceController extends ChangeNotifier {
 
   Future<void> updateSettings(PaceSettings next) async {
     final startChanged = next.monthStartDay != _settings.monthStartDay;
+    final reminderChanged =
+        next.dailyReminderEnabled != _settings.dailyReminderEnabled ||
+            next.dailyReminderHour != _settings.dailyReminderHour ||
+            next.dailyReminderMinute != _settings.dailyReminderMinute;
     _settings = next;
     if (startChanged) {
       _selectedMonth = periodAnchorFor(now);
@@ -492,6 +622,16 @@ class PaceController extends ChangeNotifier {
     notifyListeners();
     await _repo.saveSettings(next);
     _syncWidget();
+    if (reminderChanged) {
+      if (next.dailyReminderEnabled) {
+        PacePlatform.scheduleDailyReminder(
+          hour: next.dailyReminderHour,
+          minute: next.dailyReminderMinute,
+        );
+      } else {
+        PacePlatform.cancelDailyReminder();
+      }
+    }
   }
 
   Future<void> completeOnboarding({
@@ -541,6 +681,7 @@ class PaceController extends ChangeNotifier {
     _categories = List.of(backup.categories);
     _transactions = List.of(backup.transactions);
     _recurringRules = List.of(backup.recurringRules);
+    _savingsGoals = List.of(backup.savingsGoals);
     _settings = _settings.copyWith(
       currencyCode: backup.currencyCode,
       monthlyBudgetOverride: backup.monthlyBudgetOverride,
@@ -555,6 +696,7 @@ class PaceController extends ChangeNotifier {
     await _repo.replaceAllCategories(_categories);
     await _repo.replaceAllTransactions(_transactions);
     await _repo.replaceAllRecurringRules(_recurringRules);
+    await _repo.replaceAllSavingsGoals(_savingsGoals);
     await _repo.saveSettings(_settings);
     _syncWidget();
   }
@@ -562,14 +704,85 @@ class PaceController extends ChangeNotifier {
   Future<void> clearAllData() async {
     _transactions = [];
     _recurringRules = [];
+    _savingsGoals = [];
     _categories = defaultPaceCategories();
     _settings = _settings.copyWith(clearBudgetOverride: true);
     notifyListeners();
     await _repo.replaceAllTransactions(_transactions);
     await _repo.replaceAllRecurringRules(_recurringRules);
+    await _repo.replaceAllSavingsGoals(_savingsGoals);
     await _repo.replaceAllCategories(_categories);
     await _repo.saveSettings(_settings);
     _syncWidget();
+  }
+
+  // ---- Alerts & Silent Local Auto-Backup ----
+
+  void _checkCategoryAlert(TransactionItem item) {
+    if (!_settings.paceAlertsEnabled || item.isIncome || item.categoryId == null) {
+      return;
+    }
+    final cat = categoryById(item.categoryId);
+    if (cat == null || cat.monthlyLimit <= 0) return;
+
+    final anchor = periodAnchorFor(item.date);
+    final key = periodKey(anchor);
+    final spent = spentForCategory(cat.id, anchor);
+    final pct = spent / cat.monthlyLimit;
+
+    if (pct >= 1.0) {
+      final tag = '$key:${cat.id}:over';
+      if (_alertedThresholds.add(tag)) {
+        final over = spent - cat.monthlyLimit;
+        PacePlatform.showBudgetAlert(
+          id: cat.id.hashCode.abs() % 5000 + 2000,
+          title: '${cat.name} over budget',
+          body:
+              'You are ${formatMoney(over)} over your ${formatMoney(cat.monthlyLimit)} limit.',
+        );
+      }
+    } else if (pct >= 0.85) {
+      final tag = '$key:${cat.id}:near';
+      if (_alertedThresholds.add(tag)) {
+        final left = cat.monthlyLimit - spent;
+        PacePlatform.showBudgetAlert(
+          id: cat.id.hashCode.abs() % 5000 + 1000,
+          title: '${cat.name} at ${(pct * 100).round()}%',
+          body: '${formatMoney(left)} left in ${cat.name} this cycle.',
+        );
+      }
+    }
+  }
+
+  void _scheduleAutoBackup() {
+    if (!_settings.autoBackupEnabled) return;
+    _autoBackupTimer?.cancel();
+    _autoBackupTimer = Timer(const Duration(seconds: 2), () {
+      runAutoBackupNow();
+    });
+  }
+
+  Future<String?> runAutoBackupNow() async {
+    final path = await PaceLocalFiles.writeAutoBackup(
+      jsonContent: exportJson(),
+      customDir: _settings.autoBackupDir,
+    );
+    if (path != null) {
+      _settings = _settings.copyWith(
+        lastAutoBackupAt: now.toIso8601String(),
+      );
+      await _repo.saveSettings(_settings);
+      notifyListeners();
+    }
+    return path;
+  }
+
+  Future<PaceBackupData?> loadLatestAutoBackup() async {
+    final raw = await PaceLocalFiles.readLatestAutoBackup(
+      customDir: _settings.autoBackupDir,
+    );
+    if (raw == null || raw.isEmpty) return null;
+    return PaceExportHelper.parseJsonBackup(raw);
   }
 
   // ---- Widget Sync ----
@@ -607,7 +820,7 @@ class PaceController extends ChangeNotifier {
   String exportCsv() => PaceExportHelper.toCsv(_transactions, _categories);
 
   String exportJson() => PaceExportHelper.toJson(
-      _categories, _transactions, _recurringRules, _settings);
+      _categories, _transactions, _recurringRules, _savingsGoals, _settings);
 
   // ---- Formatting ----
 

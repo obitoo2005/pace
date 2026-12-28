@@ -368,4 +368,132 @@ void main() {
     expect(find.text('Save'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  test('Savings goals, presets, calendar totals, and v3 backup work cleanly',
+      () async {
+    final fixedNow = DateTime(2026, 12, 22, 12, 0);
+    final repo = MemoryPaceRepository(
+      initialCategories: defaultPaceCategories(),
+      initialTransactions: [
+        TransactionItem(
+          id: 't1',
+          title: 'Blue Bottle',
+          amount: 6.50,
+          isIncome: false,
+          categoryId: 'cat_dining',
+          date: DateTime(2026, 12, 22, 9),
+          createdAt: DateTime(2026, 12, 22, 9),
+        ),
+        TransactionItem(
+          id: 't2',
+          title: 'Blue Bottle',
+          amount: 6.50,
+          isIncome: false,
+          categoryId: 'cat_dining',
+          date: DateTime(2026, 12, 21, 9),
+          createdAt: DateTime(2026, 12, 21, 9),
+        ),
+        TransactionItem(
+          id: 't3',
+          title: 'Metro',
+          amount: 2.75,
+          isIncome: false,
+          categoryId: 'cat_transport',
+          date: DateTime(2026, 12, 22, 8),
+          createdAt: DateTime(2026, 12, 22, 8),
+        ),
+      ],
+      initialSavingsGoals: const [
+        SavingsGoal(
+          id: 'g1',
+          name: 'Laptop',
+          targetAmount: 1200,
+          savedAmount: 300,
+        ),
+      ],
+      initialSettings: const PaceSettings(hasCompletedOnboarding: true),
+    );
+    final ctrl = PaceController(
+      repository: repo,
+      clock: () => fixedNow,
+      initialAndroidSdkInt: 34,
+    );
+    await ctrl.init();
+
+    // Learned presets prioritize most frequent entry
+    expect(ctrl.frequentPresets.first.title, 'Blue Bottle');
+    expect(ctrl.frequentPresets.first.count, 2);
+
+    // Calendar daily spending map
+    final daily = ctrl.dailySpentMapForMonth(DateTime(2026, 12, 1));
+    expect(daily[22], closeTo(9.25, 0.001));
+    expect(daily[21], closeTo(6.50, 0.001));
+
+    // Deposit / withdraw on goal
+    await ctrl.adjustGoalBalance('g1', 150);
+    expect(ctrl.savingsGoals.first.savedAmount, closeTo(450, 0.001));
+    await ctrl.adjustGoalBalance('g1', -500);
+    expect(ctrl.savingsGoals.first.savedAmount, 0);
+    await ctrl.adjustGoalBalance('g1', 420);
+
+    // v3 JSON backup preserves goals
+    final raw = ctrl.exportJson();
+    final parsed = PaceExportHelper.parseJsonBackup(raw);
+    expect(parsed.savingsGoals.length, 1);
+    expect(parsed.savingsGoals.first.name, 'Laptop');
+    expect(parsed.savingsGoals.first.savedAmount, closeTo(420, 0.001));
+  });
+
+  testWidgets('Goals screen and Summary Calendar render cleanly',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.625;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final fixedNow = DateTime(2026, 12, 22, 12, 0);
+    final repo = MemoryPaceRepository(
+      initialCategories: defaultPaceCategories(),
+      initialTransactions: buildSampleTransactions(fixedNow),
+      initialSavingsGoals: const [
+        SavingsGoal(
+          id: 'g1',
+          name: 'Trip to Japan',
+          targetAmount: 3000,
+          savedAmount: 900,
+          iconKey: 'travel',
+          colorKey: 'blue',
+        ),
+      ],
+      initialSettings: const PaceSettings(hasCompletedOnboarding: true),
+    );
+    final ctrl = PaceController(
+      repository: repo,
+      clock: () => fixedNow,
+      initialAndroidSdkInt: 34,
+    );
+    await ctrl.init();
+
+    await tester.pumpWidget(PaceApp(controller: ctrl));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Budgets'));
+    await tester.pumpAndSettle();
+    expect(find.text('Goals'), findsOneWidget);
+
+    await tester.tap(find.text('Goals'));
+    await tester.pumpAndSettle();
+    expect(find.text('Trip to Japan'), findsOneWidget);
+    expect(find.text('+ Deposit'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Summary'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cal'));
+    await tester.pumpAndSettle();
+    expect(find.text('M'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

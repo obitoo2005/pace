@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -10,9 +11,11 @@ import 'package:share_plus/share_plus.dart';
 
 import '../data/pace_database.dart';
 import '../models/models.dart';
+import '../services/pace_platform.dart';
 import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
 import '../widgets/pace_widgets.dart';
+import 'goals_screen.dart';
 import 'recurring_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -94,6 +97,19 @@ class SettingsScreen extends StatelessWidget {
                         MaterialPageRoute<void>(
                           builder: (_) =>
                               RecurringScreen(controller: controller),
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.savings_outlined,
+                      title: 'Savings goals',
+                      trailing: controller.savingsGoals.isEmpty
+                          ? 'None'
+                          : '${controller.savingsGoals.length}',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => GoalsScreen(controller: controller),
                         ),
                       ),
                     ),
@@ -206,6 +222,36 @@ class SettingsScreen extends StatelessWidget {
                       value: s.biometricLockEnabled,
                       onChanged: (v) => _toggleBiometricLock(context, v),
                     ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsToggleRow(
+                      icon: Icons.notifications_none_rounded,
+                      title: 'Budget alerts',
+                      subtitle: 'Nudge at 85% and 100% of a category limit',
+                      value: s.paceAlertsEnabled,
+                      onChanged: (v) => _togglePaceAlerts(context, v),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsToggleRow(
+                      icon: Icons.schedule_rounded,
+                      title: 'Daily reminder',
+                      subtitle: s.dailyReminderEnabled
+                          ? 'Every day at ${_formatTime(s.dailyReminderHour, s.dailyReminderMinute)}'
+                          : 'Calm evening log nudge',
+                      value: s.dailyReminderEnabled,
+                      onChanged: (v) => _toggleDailyReminder(context, v),
+                    ),
+                    if (s.dailyReminderEnabled) ...[
+                      Divider(height: 1, indent: 56, color: c.divider),
+                      _SettingsRow(
+                        icon: Icons.access_time_rounded,
+                        title: 'Reminder time',
+                        trailing: _formatTime(
+                          s.dailyReminderHour,
+                          s.dailyReminderMinute,
+                        ),
+                        onTap: () => _pickReminderTime(context),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -238,6 +284,46 @@ class SettingsScreen extends StatelessWidget {
                       onTap: () => _importJsonBackup(context),
                     ),
                     Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsToggleRow(
+                      icon: Icons.cloud_done_outlined,
+                      title: 'Local auto-backup',
+                      subtitle: s.lastAutoBackupAt != null
+                          ? 'Last: ${_formatBackupTimestamp(s.lastAutoBackupAt!)}'
+                          : 'Silently saves JSON after changes',
+                      value: s.autoBackupEnabled,
+                      onChanged: (v) async {
+                        await controller.updateSettings(
+                          s.copyWith(autoBackupEnabled: v),
+                        );
+                        if (v) {
+                          final saved = await controller.runAutoBackupNow();
+                          if (context.mounted && saved != null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Local auto-backup enabled'),
+                              ),
+                            );
+                          }
+                        }
+                      },
+                    ),
+                    if (s.autoBackupEnabled) ...[
+                      Divider(height: 1, indent: 56, color: c.divider),
+                      _SettingsRow(
+                        icon: Icons.folder_open_outlined,
+                        title: 'Backup folder',
+                        trailing: s.autoBackupDir != null ? 'Custom' : 'App folder',
+                        onTap: () => _pickBackupFolder(context),
+                      ),
+                      Divider(height: 1, indent: 56, color: c.divider),
+                      _SettingsRow(
+                        icon: Icons.history_rounded,
+                        title: 'Restore auto-backup',
+                        trailing: 'Latest',
+                        onTap: () => _restoreLatestAutoBackup(context),
+                      ),
+                    ],
+                    Divider(height: 1, indent: 56, color: c.divider),
                     _SettingsRow(
                       icon: Icons.auto_awesome_outlined,
                       title: 'Load sample data',
@@ -261,7 +347,7 @@ class SettingsScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     Text(
-                      'Pace · v1.1.0',
+                      'Pace · v1.2.0',
                       style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 4),
@@ -277,6 +363,146 @@ class SettingsScreen extends StatelessWidget {
         );
       },
     );
+  }
+
+  String _formatTime(int hour, int minute) {
+    final dt = DateTime(2026, 1, 1, hour, minute);
+    return DateFormat('h:mm a').format(dt);
+  }
+
+  String _formatBackupTimestamp(String iso) {
+    final dt = DateTime.tryParse(iso);
+    if (dt == null) return 'Recently';
+    return DateFormat('MMM d, h:mm a').format(dt);
+  }
+
+  Future<void> _togglePaceAlerts(BuildContext context, bool enable) async {
+    final s = controller.settings;
+    if (!enable) {
+      await controller.updateSettings(s.copyWith(paceAlertsEnabled: false));
+      return;
+    }
+    await PacePlatform.requestNotificationPermission();
+    await controller.updateSettings(s.copyWith(paceAlertsEnabled: true));
+  }
+
+  Future<void> _toggleDailyReminder(BuildContext context, bool enable) async {
+    final s = controller.settings;
+    if (!enable) {
+      await controller.updateSettings(s.copyWith(dailyReminderEnabled: false));
+      return;
+    }
+    await PacePlatform.requestNotificationPermission();
+    await controller.updateSettings(s.copyWith(dailyReminderEnabled: true));
+  }
+
+  Future<void> _pickReminderTime(BuildContext context) async {
+    final s = controller.settings;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: s.dailyReminderHour,
+        minute: s.dailyReminderMinute,
+      ),
+    );
+    if (picked != null) {
+      await controller.updateSettings(
+        s.copyWith(
+          dailyReminderHour: picked.hour,
+          dailyReminderMinute: picked.minute,
+        ),
+      );
+    }
+  }
+
+  Future<void> _pickBackupFolder(BuildContext context) async {
+    try {
+      final uri = await FilePicker.pickDirectory(
+        dialogTitle: 'Choose Pace auto-backup folder',
+      );
+      final path = uri?.toFilePath(windows: false);
+      if (path != null && path.isNotEmpty) {
+        await controller.updateSettings(
+          controller.settings.copyWith(autoBackupDir: path),
+        );
+        await controller.runAutoBackupNow();
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Backup folder updated')),
+          );
+        }
+      } else if (uri != null && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Using Pace app folder (Android storage limit)'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not pick folder: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _restoreLatestAutoBackup(BuildContext context) async {
+    try {
+      final backup = await controller.loadLatestAutoBackup();
+      if (!context.mounted) return;
+      if (backup == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No local auto-backup found yet')),
+        );
+        return;
+      }
+      final c = context.pace;
+      final t = Theme.of(context).textTheme;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: c.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          title: Text('Restore latest auto-backup?', style: t.headlineSmall),
+          content: Text(
+            'Found ${backup.categories.length} categories, ${backup.transactions.length} transactions, ${backup.recurringRules.length} recurring rules, and ${backup.savingsGoals.length} goals.',
+            style: t.bodyMedium?.copyWith(color: c.muted),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text('Cancel', style: TextStyle(color: c.muted)),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: c.ink,
+                foregroundColor: c.background,
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Restore'),
+            ),
+          ],
+        ),
+      );
+      if (ok == true) {
+        await controller.restoreFromBackup(backup);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Auto-backup restored')),
+          );
+        }
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Restore failed: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _toggleBiometricLock(BuildContext context, bool enable) async {
@@ -582,7 +808,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           title: Text('Restore backup?', style: t.headlineSmall),
           content: Text(
-            'Found ${backup.categories.length} categories, ${backup.transactions.length} transactions, and ${backup.recurringRules.length} recurring rules.\n\nThis will replace current data.',
+            'Found ${backup.categories.length} categories, ${backup.transactions.length} transactions, ${backup.recurringRules.length} recurring rules, and ${backup.savingsGoals.length} goals.\n\nThis will replace current data.',
             style: t.bodyMedium?.copyWith(color: c.muted),
           ),
           actions: [

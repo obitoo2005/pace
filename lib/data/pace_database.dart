@@ -12,6 +12,7 @@ abstract class PaceRepository {
   Future<List<BudgetCategory>> loadCategories();
   Future<List<TransactionItem>> loadTransactions();
   Future<List<RecurringRule>> loadRecurringRules();
+  Future<List<SavingsGoal>> loadSavingsGoals();
   Future<PaceSettings> loadSettings();
 
   Future<void> upsertCategory(BudgetCategory category);
@@ -25,6 +26,10 @@ abstract class PaceRepository {
   Future<void> upsertRecurringRule(RecurringRule rule);
   Future<void> deleteRecurringRule(String id);
   Future<void> replaceAllRecurringRules(List<RecurringRule> rules);
+
+  Future<void> upsertSavingsGoal(SavingsGoal goal);
+  Future<void> deleteSavingsGoal(String id);
+  Future<void> replaceAllSavingsGoals(List<SavingsGoal> goals);
 
   Future<void> saveSettings(PaceSettings settings);
   Future<void> clearAllData();
@@ -41,6 +46,13 @@ class SqflitePaceRepository implements PaceRepository {
   static const _kRollover = 'pace_rollover_enabled';
   static const _kGlassMode = 'pace_glass_mode';
   static const _kBiometric = 'pace_biometric_lock';
+  static const _kPaceAlerts = 'pace_alerts_enabled';
+  static const _kDailyReminder = 'pace_daily_reminder_enabled';
+  static const _kDailyReminderHour = 'pace_daily_reminder_hour';
+  static const _kDailyReminderMinute = 'pace_daily_reminder_minute';
+  static const _kAutoBackup = 'pace_auto_backup_enabled';
+  static const _kAutoBackupDir = 'pace_auto_backup_dir';
+  static const _kLastAutoBackup = 'pace_last_auto_backup_at';
 
   Future<void> _createRecurringTable(Database db) async {
     await db.execute('''
@@ -58,13 +70,27 @@ class SqflitePaceRepository implements PaceRepository {
     ''');
   }
 
+  Future<void> _createGoalsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS savings_goals (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        target_amount REAL NOT NULL,
+        saved_amount REAL NOT NULL DEFAULT 0,
+        icon_key TEXT NOT NULL DEFAULT 'savings',
+        color_key TEXT NOT NULL DEFAULT 'sage',
+        sort_order INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+  }
+
   Future<Database> _getDb() async {
     if (_db != null) return _db!;
     final dir = await getDatabasesPath();
     final dbPath = p.join(dir, 'pace_v1.db');
     _db = await openDatabase(
       dbPath,
-      version: 2,
+      version: 3,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE categories (
@@ -85,6 +111,7 @@ class SqflitePaceRepository implements PaceRepository {
             category_id TEXT,
             date INTEGER NOT NULL,
             note TEXT NOT NULL DEFAULT '',
+            receipt_path TEXT,
             created_at INTEGER NOT NULL
           )
         ''');
@@ -93,10 +120,21 @@ class SqflitePaceRepository implements PaceRepository {
         await db.execute(
             'CREATE INDEX idx_transactions_cat ON transactions(category_id)');
         await _createRecurringTable(db);
+        await _createGoalsTable(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await _createRecurringTable(db);
+        }
+        if (oldVersion < 3) {
+          final cols = await db.rawQuery('PRAGMA table_info(transactions)');
+          final hasReceipt =
+              cols.any((c) => c['name'] == 'receipt_path');
+          if (!hasReceipt) {
+            await db.execute(
+                'ALTER TABLE transactions ADD COLUMN receipt_path TEXT');
+          }
+          await _createGoalsTable(db);
         }
       },
     );
@@ -132,6 +170,16 @@ class SqflitePaceRepository implements PaceRepository {
   }
 
   @override
+  Future<List<SavingsGoal>> loadSavingsGoals() async {
+    final db = await _getDb();
+    final rows = await db.query(
+      'savings_goals',
+      orderBy: 'sort_order ASC, name ASC',
+    );
+    return rows.map(SavingsGoal.fromMap).toList();
+  }
+
+  @override
   Future<PaceSettings> loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
     final currencyCode = prefs.getString(_kCurrency) ?? 'USD';
@@ -144,6 +192,13 @@ class SqflitePaceRepository implements PaceRepository {
     final rollover = prefs.getBool(_kRollover) ?? false;
     final glassIdx = prefs.getInt(_kGlassMode) ?? GlassMode.auto.index;
     final biometric = prefs.getBool(_kBiometric) ?? false;
+    final paceAlerts = prefs.getBool(_kPaceAlerts) ?? false;
+    final dailyReminder = prefs.getBool(_kDailyReminder) ?? false;
+    final reminderHour = (prefs.getInt(_kDailyReminderHour) ?? 21).clamp(0, 23);
+    final reminderMin = (prefs.getInt(_kDailyReminderMinute) ?? 0).clamp(0, 59);
+    final autoBackup = prefs.getBool(_kAutoBackup) ?? false;
+    final autoBackupDir = prefs.getString(_kAutoBackupDir);
+    final lastAutoBackupAt = prefs.getString(_kLastAutoBackup);
 
     final mode = themeIndex >= 0 && themeIndex < ThemeMode.values.length
         ? ThemeMode.values[themeIndex]
@@ -161,6 +216,13 @@ class SqflitePaceRepository implements PaceRepository {
       rolloverEnabled: rollover,
       glassMode: glassMode,
       biometricLockEnabled: biometric,
+      paceAlertsEnabled: paceAlerts,
+      dailyReminderEnabled: dailyReminder,
+      dailyReminderHour: reminderHour,
+      dailyReminderMinute: reminderMin,
+      autoBackupEnabled: autoBackup,
+      autoBackupDir: autoBackupDir,
+      lastAutoBackupAt: lastAutoBackupAt,
     );
   }
 
@@ -265,6 +327,33 @@ class SqflitePaceRepository implements PaceRepository {
   }
 
   @override
+  Future<void> upsertSavingsGoal(SavingsGoal goal) async {
+    final db = await _getDb();
+    await db.insert(
+      'savings_goals',
+      goal.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  @override
+  Future<void> deleteSavingsGoal(String id) async {
+    final db = await _getDb();
+    await db.delete('savings_goals', where: 'id = ?', whereArgs: [id]);
+  }
+
+  @override
+  Future<void> replaceAllSavingsGoals(List<SavingsGoal> goals) async {
+    final db = await _getDb();
+    await db.transaction((txn) async {
+      await txn.delete('savings_goals');
+      for (final g in goals) {
+        await txn.insert('savings_goals', g.toMap());
+      }
+    });
+  }
+
+  @override
   Future<void> saveSettings(PaceSettings settings) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kCurrency, settings.currencyCode);
@@ -274,6 +363,21 @@ class SqflitePaceRepository implements PaceRepository {
     await prefs.setBool(_kRollover, settings.rolloverEnabled);
     await prefs.setInt(_kGlassMode, settings.glassMode.index);
     await prefs.setBool(_kBiometric, settings.biometricLockEnabled);
+    await prefs.setBool(_kPaceAlerts, settings.paceAlertsEnabled);
+    await prefs.setBool(_kDailyReminder, settings.dailyReminderEnabled);
+    await prefs.setInt(_kDailyReminderHour, settings.dailyReminderHour);
+    await prefs.setInt(_kDailyReminderMinute, settings.dailyReminderMinute);
+    await prefs.setBool(_kAutoBackup, settings.autoBackupEnabled);
+    if (settings.autoBackupDir != null && settings.autoBackupDir!.isNotEmpty) {
+      await prefs.setString(_kAutoBackupDir, settings.autoBackupDir!);
+    } else {
+      await prefs.remove(_kAutoBackupDir);
+    }
+    if (settings.lastAutoBackupAt != null) {
+      await prefs.setString(_kLastAutoBackup, settings.lastAutoBackupAt!);
+    } else {
+      await prefs.remove(_kLastAutoBackup);
+    }
     if (settings.monthlyBudgetOverride != null) {
       await prefs.setDouble(_kBudgetOverride, settings.monthlyBudgetOverride!);
     } else {
@@ -287,6 +391,7 @@ class SqflitePaceRepository implements PaceRepository {
     await db.transaction((txn) async {
       await txn.delete('transactions');
       await txn.delete('recurring_rules');
+      await txn.delete('savings_goals');
       await txn.delete('categories');
     });
   }
@@ -297,15 +402,18 @@ class MemoryPaceRepository implements PaceRepository {
     List<BudgetCategory>? initialCategories,
     List<TransactionItem>? initialTransactions,
     List<RecurringRule>? initialRecurringRules,
+    List<SavingsGoal>? initialSavingsGoals,
     PaceSettings? initialSettings,
   })  : _categories = List.of(initialCategories ?? []),
         _transactions = List.of(initialTransactions ?? []),
         _recurring = List.of(initialRecurringRules ?? []),
+        _goals = List.of(initialSavingsGoals ?? []),
         _settings = initialSettings ?? const PaceSettings();
 
   List<BudgetCategory> _categories;
   List<TransactionItem> _transactions;
   List<RecurringRule> _recurring;
+  List<SavingsGoal> _goals;
   PaceSettings _settings;
 
   @override
@@ -317,6 +425,9 @@ class MemoryPaceRepository implements PaceRepository {
 
   @override
   Future<List<RecurringRule>> loadRecurringRules() async => List.of(_recurring);
+
+  @override
+  Future<List<SavingsGoal>> loadSavingsGoals() async => List.of(_goals);
 
   @override
   Future<PaceSettings> loadSettings() async => _settings;
@@ -391,6 +502,26 @@ class MemoryPaceRepository implements PaceRepository {
   }
 
   @override
+  Future<void> upsertSavingsGoal(SavingsGoal goal) async {
+    final i = _goals.indexWhere((g) => g.id == goal.id);
+    if (i >= 0) {
+      _goals[i] = goal;
+    } else {
+      _goals.add(goal);
+    }
+  }
+
+  @override
+  Future<void> deleteSavingsGoal(String id) async {
+    _goals.removeWhere((g) => g.id == id);
+  }
+
+  @override
+  Future<void> replaceAllSavingsGoals(List<SavingsGoal> goals) async {
+    _goals = List.of(goals);
+  }
+
+  @override
   Future<void> saveSettings(PaceSettings settings) async {
     _settings = settings;
   }
@@ -400,6 +531,7 @@ class MemoryPaceRepository implements PaceRepository {
     _categories.clear();
     _transactions.clear();
     _recurring.clear();
+    _goals.clear();
   }
 }
 
@@ -430,11 +562,12 @@ class PaceExportHelper {
     List<BudgetCategory> categories,
     List<TransactionItem> transactions,
     List<RecurringRule> recurringRules,
+    List<SavingsGoal> savingsGoals,
     PaceSettings settings,
   ) {
     return const JsonEncoder.withIndent('  ').convert({
       'app': 'Pace',
-      'version': 2,
+      'version': 3,
       'exportedAt': DateTime.now().toIso8601String(),
       'currencyCode': settings.currencyCode,
       'monthlyBudgetOverride': settings.monthlyBudgetOverride,
@@ -443,6 +576,7 @@ class PaceExportHelper {
       'categories': categories.map((c) => c.toMap()).toList(),
       'transactions': transactions.map((t) => t.toMap()).toList(),
       'recurringRules': recurringRules.map((r) => r.toMap()).toList(),
+      'savingsGoals': savingsGoals.map((g) => g.toMap()).toList(),
     });
   }
 
@@ -467,12 +601,17 @@ class PaceExportHelper {
         .cast<Map<String, dynamic>>()
         .map(RecurringRule.fromMap)
         .toList();
+    final goalList = (decoded['savingsGoals'] as List<dynamic>? ?? [])
+        .cast<Map<String, dynamic>>()
+        .map(SavingsGoal.fromMap)
+        .toList();
 
     final overrideRaw = decoded['monthlyBudgetOverride'];
     return PaceBackupData(
       categories: catList,
       transactions: txList,
       recurringRules: recList,
+      savingsGoals: goalList,
       currencyCode: (decoded['currencyCode'] as String?) ?? 'USD',
       monthlyBudgetOverride:
           overrideRaw is num ? overrideRaw.toDouble() : null,

@@ -66,4 +66,57 @@ class PacePlatform {
       // Safe no-op on tests or non-Android platforms.
     }
   }
+
+  /// Requests Android 13+ notification permission (safe no-op on older/tests).
+  static Future<bool> requestNotificationPermission() async {
+    try {
+      final ok = await _channel
+          .invokeMethod<bool>('requestNotificationPermission')
+          .timeout(const Duration(seconds: 15));
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Posts a gentle category budget threshold alert notification.
+  static Future<void> showBudgetAlert({
+    required int id,
+    required String title,
+    required String body,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>('showBudgetAlert', {
+        'id': id,
+        'title': title,
+        'body': body,
+      });
+    } catch (_) {
+      // Safe no-op on tests or non-Android platforms.
+    }
+  }
+
+  /// Schedules a calm daily reminder notification at [hour]:[minute].
+  static Future<void> scheduleDailyReminder({
+    required int hour,
+    required int minute,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>('scheduleDailyReminder', {
+        'hour': hour.clamp(0, 23),
+        'minute': minute.clamp(0, 59),
+      });
+    } catch (_) {
+      // Safe no-op on tests or non-Android platforms.
+    }
+  }
+
+  /// Cancels any scheduled daily reminder notification.
+  static Future<void> cancelDailyReminder() async {
+    try {
+      await _channel.invokeMethod<void>('cancelDailyReminder');
+    } catch (_) {
+      // Safe no-op on tests or non-Android platforms.
+    }
+  }
 }

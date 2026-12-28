@@ -394,61 +394,12 @@ class _PaceBottomBarState extends State<PaceBottomBar> {
                                 curve: Curves.easeOutCubic,
                                 width: isDragging ? pillWidth + 6 : pillWidth,
                                 height: capsuleInnerH,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(999),
-                                  gradient: widget.glassEnabled
-                                      ? LinearGradient(
-                                          begin: Alignment.topCenter,
-                                          end: Alignment.bottomCenter,
-                                          colors: c.isDark
-                                              ? [
-                                                  Colors.white
-                                                      .withValues(alpha: 0.19),
-                                                  Colors.white
-                                                      .withValues(alpha: 0.05),
-                                                  Colors.white
-                                                      .withValues(alpha: 0.11),
-                                                ]
-                                              : [
-                                                  Colors.white
-                                                      .withValues(alpha: 0.50),
-                                                  Colors.white
-                                                      .withValues(alpha: 0.16),
-                                                  Colors.white
-                                                      .withValues(alpha: 0.34),
-                                                ],
-                                          stops: const [0.0, 0.52, 1.0],
-                                        )
-                                      : null,
-                                  color: widget.glassEnabled
-                                      ? null
-                                      : (c.isDark
-                                          ? c.surfaceSubtle
-                                          : c.sageMist),
-                                  border: widget.glassEnabled
-                                      ? Border.all(
-                                          color: c.isDark
-                                              ? Colors.white
-                                                  .withValues(alpha: 0.34)
-                                              : Colors.white
-                                                  .withValues(alpha: 0.92),
-                                          width: 1.0,
-                                        )
-                                      : null,
-                                  boxShadow: widget.glassEnabled
-                                      ? [
-                                          BoxShadow(
-                                            color: (c.isDark
-                                                    ? Colors.black
-                                                    : c.ink)
-                                                .withValues(
-                                                    alpha:
-                                                        c.isDark ? 0.24 : 0.07),
-                                            blurRadius: isDragging ? 14 : 9,
-                                            offset: const Offset(0, 3),
-                                          ),
-                                        ]
-                                      : null,
+                                child: LiquidGlassLensPill(
+                                  width: isDragging ? pillWidth + 6 : pillWidth,
+                                  height: capsuleInnerH,
+                                  glassEnabled: widget.glassEnabled,
+                                  highlightAlignX: targetAlignX,
+                                  isDragging: isDragging,
                                 ),
                               ),
                             ),

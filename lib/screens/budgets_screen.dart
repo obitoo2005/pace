@@ -5,6 +5,7 @@ import '../models/models.dart';
 import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
 import '../widgets/pace_widgets.dart';
+import 'goals_screen.dart';
 import 'recurring_screen.dart';
 
 class BudgetsScreen extends StatelessWidget {
@@ -203,9 +204,121 @@ class BudgetsScreen extends StatelessWidget {
                       shape: const StadiumBorder(),
                     ),
                   ),
+                  TextButton.icon(
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => GoalsScreen(controller: controller),
+                        ),
+                      );
+                    },
+                    icon: Icon(Icons.savings_outlined, size: 18, color: c.ink),
+                    label: Text(
+                      'Goals',
+                      style: t.titleSmall?.copyWith(color: c.ink),
+                    ),
+                    style: TextButton.styleFrom(
+                      backgroundColor: c.surfaceSubtle,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 12,
+                      ),
+                      shape: const StadiumBorder(),
+                    ),
+                  ),
                 ],
               ),
             ),
+
+            if (controller.savingsGoals.isNotEmpty) ...[
+              const SizedBox(height: 22),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Row(
+                  children: [
+                    Text('SAVINGS GOALS', style: t.labelSmall),
+                    const Spacer(),
+                    GestureDetector(
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => GoalsScreen(controller: controller),
+                        ),
+                      ),
+                      child: Text(
+                        'Manage',
+                        style: t.bodySmall?.copyWith(
+                          color: c.sage,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              ...controller.savingsGoals.take(2).map(
+                    (g) => Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: PaceCard(
+                        padding: const EdgeInsets.all(16),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => GoalsScreen(controller: controller),
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 30,
+                                  height: 30,
+                                  decoration: BoxDecoration(
+                                    color: g.swatch.tint(c.isDark),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    g.icon,
+                                    size: 16,
+                                    color: g.swatch.accent(c.isDark),
+                                  ),
+                                ),
+                                const SizedBox(width: 11),
+                                Expanded(
+                                  child: Text(
+                                    g.name,
+                                    style: t.titleSmall,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  '${controller.formatMoney(g.savedAmount)} / ${controller.formatMoney(g.targetAmount)}',
+                                  style: PaceTheme.tabular(
+                                    t.bodySmall!.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: c.ink,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            PaceProgressBar(
+                              progress: g.progress,
+                              color: g.isComplete
+                                  ? c.sage
+                                  : g.swatch.accent(c.isDark),
+                              height: 5,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+            ],
 
             if (controller.settings.monthlyBudgetOverride != null) ...[
               const SizedBox(height: 18),

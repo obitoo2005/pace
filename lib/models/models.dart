@@ -178,6 +178,7 @@ class TransactionItem {
     required this.categoryId,
     required this.date,
     this.note = '',
+    this.receiptPath,
     required this.createdAt,
   });
 
@@ -188,6 +189,7 @@ class TransactionItem {
   final String? categoryId;
   final DateTime date;
   final String note;
+  final String? receiptPath;
   final DateTime createdAt;
 
   TransactionItem copyWith({
@@ -199,6 +201,8 @@ class TransactionItem {
     bool clearCategory = false,
     DateTime? date,
     String? note,
+    String? receiptPath,
+    bool clearReceipt = false,
     DateTime? createdAt,
   }) {
     return TransactionItem(
@@ -209,6 +213,7 @@ class TransactionItem {
       categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
       date: date ?? this.date,
       note: note ?? this.note,
+      receiptPath: clearReceipt ? null : (receiptPath ?? this.receiptPath),
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -221,6 +226,7 @@ class TransactionItem {
         'category_id': categoryId,
         'date': date.millisecondsSinceEpoch,
         'note': note,
+        'receipt_path': receiptPath,
         'created_at': createdAt.millisecondsSinceEpoch,
       };
 
@@ -232,10 +238,93 @@ class TransactionItem {
         categoryId: map['category_id'] as String?,
         date: DateTime.fromMillisecondsSinceEpoch((map['date'] as num).toInt()),
         note: (map['note'] as String?) ?? '',
+        receiptPath: map['receipt_path'] as String?,
         createdAt: DateTime.fromMillisecondsSinceEpoch(
             (map['created_at'] as num?)?.toInt() ??
                 (map['date'] as num).toInt()),
       );
+}
+
+class SavingsGoal {
+  const SavingsGoal({
+    required this.id,
+    required this.name,
+    required this.targetAmount,
+    this.savedAmount = 0.0,
+    this.iconKey = 'savings',
+    this.colorKey = 'sage',
+    this.sortOrder = 0,
+  });
+
+  final String id;
+  final String name;
+  final double targetAmount;
+  final double savedAmount;
+  final String iconKey;
+  final String colorKey;
+  final int sortOrder;
+
+  PastelSwatch get swatch => CategoryPalette.byKey(colorKey);
+  IconData get icon => CategoryIcons.byKey(iconKey);
+  double get progress =>
+      targetAmount > 0 ? (savedAmount / targetAmount).clamp(0.0, 1.0) : 0.0;
+  double get remaining =>
+      targetAmount - savedAmount > 0 ? targetAmount - savedAmount : 0.0;
+  bool get isComplete => targetAmount > 0 && savedAmount >= targetAmount - 0.004;
+
+  SavingsGoal copyWith({
+    String? id,
+    String? name,
+    double? targetAmount,
+    double? savedAmount,
+    String? iconKey,
+    String? colorKey,
+    int? sortOrder,
+  }) {
+    return SavingsGoal(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      targetAmount: targetAmount ?? this.targetAmount,
+      savedAmount: savedAmount ?? this.savedAmount,
+      iconKey: iconKey ?? this.iconKey,
+      colorKey: colorKey ?? this.colorKey,
+      sortOrder: sortOrder ?? this.sortOrder,
+    );
+  }
+
+  Map<String, Object?> toMap() => {
+        'id': id,
+        'name': name,
+        'target_amount': targetAmount,
+        'saved_amount': savedAmount,
+        'icon_key': iconKey,
+        'color_key': colorKey,
+        'sort_order': sortOrder,
+      };
+
+  factory SavingsGoal.fromMap(Map<String, Object?> map) => SavingsGoal(
+        id: map['id'] as String,
+        name: map['name'] as String,
+        targetAmount: (map['target_amount'] as num).toDouble(),
+        savedAmount: (map['saved_amount'] as num?)?.toDouble() ?? 0.0,
+        iconKey: (map['icon_key'] as String?) ?? 'savings',
+        colorKey: (map['color_key'] as String?) ?? 'sage',
+        sortOrder: (map['sort_order'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class QuickPreset {
+  const QuickPreset({
+    required this.title,
+    required this.amount,
+    required this.categoryId,
+    required this.count,
+  });
+
+  final String title;
+  final double amount;
+  final String? categoryId;
+  final int count;
 }
 
 class RecurringRule {
@@ -359,6 +448,13 @@ class PaceSettings {
     this.rolloverEnabled = false,
     this.glassMode = GlassMode.auto,
     this.biometricLockEnabled = false,
+    this.paceAlertsEnabled = false,
+    this.dailyReminderEnabled = false,
+    this.dailyReminderHour = 21,
+    this.dailyReminderMinute = 0,
+    this.autoBackupEnabled = false,
+    this.autoBackupDir,
+    this.lastAutoBackupAt,
   });
 
   final String currencyCode;
@@ -369,6 +465,13 @@ class PaceSettings {
   final bool rolloverEnabled;
   final GlassMode glassMode;
   final bool biometricLockEnabled;
+  final bool paceAlertsEnabled;
+  final bool dailyReminderEnabled;
+  final int dailyReminderHour;
+  final int dailyReminderMinute;
+  final bool autoBackupEnabled;
+  final String? autoBackupDir;
+  final String? lastAutoBackupAt;
 
   CurrencyOption get currency => CurrencyOption.byCode(currencyCode);
 
@@ -382,6 +485,14 @@ class PaceSettings {
     bool? rolloverEnabled,
     GlassMode? glassMode,
     bool? biometricLockEnabled,
+    bool? paceAlertsEnabled,
+    bool? dailyReminderEnabled,
+    int? dailyReminderHour,
+    int? dailyReminderMinute,
+    bool? autoBackupEnabled,
+    String? autoBackupDir,
+    bool clearAutoBackupDir = false,
+    String? lastAutoBackupAt,
   }) {
     return PaceSettings(
       currencyCode: currencyCode ?? this.currencyCode,
@@ -396,6 +507,14 @@ class PaceSettings {
       glassMode: glassMode ?? this.glassMode,
       biometricLockEnabled:
           biometricLockEnabled ?? this.biometricLockEnabled,
+      paceAlertsEnabled: paceAlertsEnabled ?? this.paceAlertsEnabled,
+      dailyReminderEnabled: dailyReminderEnabled ?? this.dailyReminderEnabled,
+      dailyReminderHour: (dailyReminderHour ?? this.dailyReminderHour).clamp(0, 23),
+      dailyReminderMinute: (dailyReminderMinute ?? this.dailyReminderMinute).clamp(0, 59),
+      autoBackupEnabled: autoBackupEnabled ?? this.autoBackupEnabled,
+      autoBackupDir:
+          clearAutoBackupDir ? null : (autoBackupDir ?? this.autoBackupDir),
+      lastAutoBackupAt: lastAutoBackupAt ?? this.lastAutoBackupAt,
     );
   }
 }
@@ -405,6 +524,7 @@ class PaceBackupData {
     required this.categories,
     required this.transactions,
     required this.recurringRules,
+    this.savingsGoals = const [],
     required this.currencyCode,
     this.monthlyBudgetOverride,
     this.monthStartDay,
@@ -414,6 +534,7 @@ class PaceBackupData {
   final List<BudgetCategory> categories;
   final List<TransactionItem> transactions;
   final List<RecurringRule> recurringRules;
+  final List<SavingsGoal> savingsGoals;
   final String currencyCode;
   final double? monthlyBudgetOverride;
   final int? monthStartDay;

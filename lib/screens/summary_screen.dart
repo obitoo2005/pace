@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
 import '../widgets/pace_widgets.dart';
+import 'add_expense_sheet.dart';
 
 class SummaryScreen extends StatefulWidget {
   const SummaryScreen({super.key, required this.controller});
@@ -17,7 +19,9 @@ class SummaryScreen extends StatefulWidget {
 }
 
 class _SummaryScreenState extends State<SummaryScreen> {
-  bool _yearly = false;
+  // 0 = Month, 1 = Year, 2 = Calendar
+  int _mode = 0;
+  DateTime? _selectedDay;
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +30,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
     final ctrl = widget.controller;
     final month = ctrl.selectedMonth;
     final periodLabel =
-        _yearly ? '${month.year}' : DateFormat('MMMM').format(month);
+        _mode == 1 ? '${month.year}' : DateFormat('MMMM').format(month);
 
     return Scaffold(
       backgroundColor: c.background,
@@ -46,7 +50,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
             Text('Summary', style: t.headlineMedium),
             const SizedBox(height: 16),
 
-            // Switcher row: < December >   [Month | Year]
+            // Switcher row: < December >   [Month | Year | Cal]
             Row(
               children: [
                 Expanded(
@@ -56,11 +60,11 @@ class _SummaryScreenState extends State<SummaryScreen> {
                       fit: BoxFit.scaleDown,
                       child: PacePeriodSwitcher(
                         label: periodLabel,
-                        onPrev: () => _yearly
+                        onPrev: () => _mode == 1
                             ? ctrl.setMonth(
                                 DateTime(month.year - 1, month.month, 1))
                             : ctrl.shiftMonth(-1),
-                        onNext: () => _yearly
+                        onNext: () => _mode == 1
                             ? ctrl.setMonth(
                                 DateTime(month.year + 1, month.month, 1))
                             : ctrl.shiftMonth(1),
@@ -68,12 +72,12 @@ class _SummaryScreenState extends State<SummaryScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 PaceSegmentedToggle(
-                  options: const ['Month', 'Year'],
-                  selectedIndex: _yearly ? 1 : 0,
+                  options: const ['Month', 'Year', 'Cal'],
+                  selectedIndex: _mode,
                   compact: true,
-                  onChanged: (idx) => setState(() => _yearly = idx == 1),
+                  onChanged: (idx) => setState(() => _mode = idx),
                 ),
               ],
             ),
@@ -81,9 +85,11 @@ class _SummaryScreenState extends State<SummaryScreen> {
 
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 240),
-              child: _yearly
+              child: _mode == 1
                   ? _buildYearView(context, month.year)
-                  : _buildMonthView(context),
+                  : (_mode == 2
+                      ? _buildCalendarView(context, month)
+                      : _buildMonthView(context)),
             ),
           ],
         ),
@@ -358,7 +364,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                         behavior: HitTestBehavior.opaque,
                         onTap: () {
                           ctrl.setMonth(DateTime(year, p.month, 1));
-                          setState(() => _yearly = false);
+                          setState(() => _mode = 0);
                         },
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.end,
@@ -441,6 +447,243 @@ class _SummaryScreenState extends State<SummaryScreen> {
                   );
                 }),
               ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildCalendarView(BuildContext context, DateTime month) {
+    final c = context.pace;
+    final t = Theme.of(context).textTheme;
+    final ctrl = widget.controller;
+
+    final firstDay = DateTime(month.year, month.month, 1);
+    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
+    final leadingBlanks = (firstDay.weekday - 1) % 7; // Mon = 0 .. Sun = 6
+    final dailyTotals = ctrl.dailySpentMapForMonth(month);
+    final maxDaySpend = dailyTotals.values.fold<double>(
+      1.0,
+      (m, v) => math.max(m, v),
+    );
+    final dailyTarget = daysInMonth > 0 && ctrl.baseMonthBudget > 0
+        ? ctrl.baseMonthBudget / daysInMonth
+        : 0.0;
+
+    final activeDay = (_selectedDay != null &&
+            _selectedDay!.year == month.year &&
+            _selectedDay!.month == month.month)
+        ? _selectedDay!
+        : (month.year == ctrl.now.year && month.month == ctrl.now.month
+            ? DateTime(ctrl.now.year, ctrl.now.month, ctrl.now.day)
+            : firstDay);
+    final dayItems = ctrl.transactionsForDay(activeDay);
+    final daySpent = dayItems
+        .where((tx) => !tx.isIncome)
+        .fold<double>(0.0, (s, tx) => s + tx.amount);
+
+    const weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+    Color heatColor(double amount, bool isSelected) {
+      if (isSelected) return c.ink;
+      if (amount <= 0) return c.surfaceSubtle;
+      if (dailyTarget > 0 && amount > dailyTarget * 1.4) {
+        return c.dangerMist;
+      }
+      if (dailyTarget > 0 && amount > dailyTarget) {
+        return c.amberMist;
+      }
+      final ratio = (amount / maxDaySpend).clamp(0.18, 1.0);
+      return c.sage.withValues(alpha: c.isDark ? 0.25 + ratio * 0.45 : 0.14 + ratio * 0.36);
+    }
+
+    return Column(
+      key: ValueKey('cal_${month.year}_${month.month}'),
+      children: [
+        PaceCard(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+          child: Column(
+            children: [
+              Row(
+                children: weekdays
+                    .map(
+                      (w) => Expanded(
+                        child: Center(
+                          child: Text(w, style: t.labelSmall),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              ),
+              const SizedBox(height: 12),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 7,
+                  mainAxisSpacing: 6,
+                  crossAxisSpacing: 6,
+                  childAspectRatio: 0.96,
+                ),
+                itemCount: leadingBlanks + daysInMonth,
+                itemBuilder: (_, idx) {
+                  if (idx < leadingBlanks) return const SizedBox.shrink();
+                  final day = idx - leadingBlanks + 1;
+                  final spent = dailyTotals[day] ?? 0.0;
+                  final selected = activeDay.day == day;
+                  return GestureDetector(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(
+                        () => _selectedDay =
+                            DateTime(month.year, month.month, day),
+                      );
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      decoration: BoxDecoration(
+                        color: heatColor(spent, selected),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '$day',
+                              style: PaceTheme.tabular(
+                                TextStyle(
+                                  fontFamily: PaceTheme.fontFamily,
+                                  fontSize: 12.5,
+                                  fontWeight: selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: selected ? c.background : c.ink,
+                                ),
+                              ),
+                            ),
+                            if (spent > 0) ...[
+                              const SizedBox(height: 1),
+                              Container(
+                                width: 4,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? c.background.withValues(alpha: 0.85)
+                                      : (dailyTarget > 0 &&
+                                              spent > dailyTarget * 1.4
+                                          ? c.danger
+                                          : c.sage),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Row(
+            children: [
+              Text(
+                DateFormat('EEE, MMM d').format(activeDay).toUpperCase(),
+                style: t.labelSmall,
+              ),
+              const Spacer(),
+              Text(
+                ctrl.formatMoney(daySpent),
+                style: PaceTheme.tabular(
+                  t.labelSmall!.copyWith(color: c.ink),
+                ),
+              ),
+              const SizedBox(width: 10),
+              GestureDetector(
+                onTap: () => showAddExpenseSheet(
+                  context,
+                  controller: ctrl,
+                  presetDate: activeDay,
+                ),
+                child: Icon(Icons.add_circle_outline_rounded,
+                    size: 18, color: c.sage),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (dayItems.isEmpty)
+          PaceCard(
+            padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 18),
+            child: Center(
+              child: Text(
+                'No spending logged on this day',
+                style: t.bodySmall,
+              ),
+            ),
+          )
+        else
+          PaceCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Column(
+              children: List.generate(dayItems.length, (i) {
+                final item = dayItems[i];
+                final cat = ctrl.categoryById(item.categoryId);
+                return Column(
+                  children: [
+                    InkWell(
+                      onTap: () => showAddExpenseSheet(
+                        context,
+                        controller: ctrl,
+                        editing: item,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        child: Row(
+                          children: [
+                            PaceCategoryBadge(
+                              category: cat,
+                              size: 32,
+                              iconSize: 16,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                item.title,
+                                style: t.bodyLarge?.copyWith(fontSize: 14),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              item.isIncome
+                                  ? '+${ctrl.formatMoney(item.amount)}'
+                                  : ctrl.formatMoney(item.amount),
+                              style: PaceTheme.tabular(
+                                TextStyle(
+                                  fontFamily: PaceTheme.fontFamily,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: item.isIncome ? c.sage : c.ink,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (i != dayItems.length - 1)
+                      Divider(height: 1, color: c.divider),
+                  ],
+                );
+              }),
             ),
           ),
       ],

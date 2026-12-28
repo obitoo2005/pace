@@ -235,3 +235,152 @@ class _LiquidRimPainter extends CustomPainter {
       old.isDark != isDark ||
       (old.highlightAlignX - highlightAlignX).abs() > 0.005;
 }
+
+/// Optional Impeller GLSL droplet lens overlay with real-time Fresnel edge
+/// refraction, subtle chromatic split, and moving specular caustic light.
+/// Safely falls back to a crisp optical gradient when the shader is unavailable
+/// (e.g., first frame, older renderers, or widget tests).
+class LiquidGlassLensPill extends StatefulWidget {
+  const LiquidGlassLensPill({
+    super.key,
+    required this.width,
+    required this.height,
+    required this.glassEnabled,
+    required this.highlightAlignX,
+    required this.isDragging,
+  });
+
+  final double width;
+  final double height;
+  final bool glassEnabled;
+  final double highlightAlignX;
+  final bool isDragging;
+
+  @override
+  State<LiquidGlassLensPill> createState() => _LiquidGlassLensPillState();
+}
+
+class _LiquidGlassLensPillState extends State<LiquidGlassLensPill> {
+  static FragmentProgram? _cachedProgram;
+  static bool _loadAttempted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_loadAttempted) {
+      _loadAttempted = true;
+      _loadShader();
+    }
+  }
+
+  Future<void> _loadShader() async {
+    try {
+      final program = await FragmentProgram.fromAsset(
+        'shaders/liquid_glass.frag',
+      );
+      _cachedProgram = program;
+      if (mounted) setState(() {});
+    } catch (_) {
+      // Safe fallback to optical gradient renderer.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pace;
+    final program = widget.glassEnabled ? _cachedProgram : null;
+
+    if (program != null) {
+      return CustomPaint(
+        size: Size(widget.width, widget.height),
+        painter: _LiquidLensShaderPainter(
+          program: program,
+          highlightX: widget.highlightAlignX,
+          drag: widget.isDragging ? 1.0 : 0.0,
+          isDark: c.isDark,
+        ),
+      );
+    }
+
+    return Container(
+      width: widget.width,
+      height: widget.height,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        gradient: widget.glassEnabled
+            ? LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: c.isDark
+                    ? [
+                        Colors.white.withValues(alpha: 0.19),
+                        Colors.white.withValues(alpha: 0.05),
+                        Colors.white.withValues(alpha: 0.11),
+                      ]
+                    : [
+                        Colors.white.withValues(alpha: 0.50),
+                        Colors.white.withValues(alpha: 0.16),
+                        Colors.white.withValues(alpha: 0.34),
+                      ],
+                stops: const [0.0, 0.52, 1.0],
+              )
+            : null,
+        color: widget.glassEnabled
+            ? null
+            : (c.isDark ? c.surfaceSubtle : c.sageMist),
+        border: widget.glassEnabled
+            ? Border.all(
+                color: c.isDark
+                    ? Colors.white.withValues(alpha: 0.34)
+                    : Colors.white.withValues(alpha: 0.92),
+                width: 1.0,
+              )
+            : null,
+        boxShadow: widget.glassEnabled
+            ? [
+                BoxShadow(
+                  color: (c.isDark ? Colors.black : c.ink).withValues(
+                    alpha: c.isDark ? 0.24 : 0.07,
+                  ),
+                  blurRadius: widget.isDragging ? 14 : 9,
+                  offset: const Offset(0, 3),
+                ),
+              ]
+            : null,
+      ),
+    );
+  }
+}
+
+class _LiquidLensShaderPainter extends CustomPainter {
+  _LiquidLensShaderPainter({
+    required this.program,
+    required this.highlightX,
+    required this.drag,
+    required this.isDark,
+  });
+
+  final FragmentProgram program;
+  final double highlightX;
+  final double drag;
+  final bool isDark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shader = program.fragmentShader()
+      ..setFloat(0, size.width)
+      ..setFloat(1, size.height)
+      ..setFloat(2, highlightX.clamp(-1.0, 1.0))
+      ..setFloat(3, drag.clamp(0.0, 1.0))
+      ..setFloat(4, isDark ? 1.0 : 0.0);
+
+    final paint = Paint()..shader = shader;
+    canvas.drawRect(Offset.zero & size, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _LiquidLensShaderPainter old) =>
+      (old.highlightX - highlightX).abs() > 0.005 ||
+      (old.drag - drag).abs() > 0.005 ||
+      old.isDark != isDark;
+}

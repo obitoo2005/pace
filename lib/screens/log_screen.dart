@@ -310,14 +310,34 @@ class _LogScreenState extends State<LogScreen> {
                                               ),
                                               const SizedBox(width: 13),
                                               Expanded(
-                                                child: Text(
-                                                  item.title,
-                                                  style: t.bodyLarge?.copyWith(
-                                                    fontSize: 14.5,
-                                                  ),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
+                                                child: Row(
+                                                  children: [
+                                                    Flexible(
+                                                      child: Text(
+                                                        item.title,
+                                                        style: t.bodyLarge
+                                                            ?.copyWith(
+                                                          fontSize: 14.5,
+                                                        ),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                      ),
+                                                    ),
+                                                    if (item.receiptPath !=
+                                                            null &&
+                                                        item.receiptPath!
+                                                            .isNotEmpty) ...[
+                                                      const SizedBox(width: 6),
+                                                      Icon(
+                                                        Icons.receipt_outlined,
+                                                        size: 13.5,
+                                                        color: c.muted
+                                                            .withValues(
+                                                                alpha: 0.7),
+                                                      ),
+                                                    ],
+                                                  ],
                                                 ),
                                               ),
                                               const SizedBox(width: 12),

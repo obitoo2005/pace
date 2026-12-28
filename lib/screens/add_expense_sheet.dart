@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/models.dart';
+import '../services/pace_backup_service.dart';
 import '../state/pace_controller.dart';
 import '../theme/pace_theme.dart';
 import '../widgets/liquid_glass.dart';
@@ -15,6 +18,7 @@ Future<void> showAddExpenseSheet(
   required PaceController controller,
   TransactionItem? editing,
   String? presetCategoryId,
+  DateTime? presetDate,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -26,6 +30,7 @@ Future<void> showAddExpenseSheet(
       controller: controller,
       editing: editing,
       presetCategoryId: presetCategoryId,
+      presetDate: presetDate,
     ),
   );
 }
@@ -35,11 +40,13 @@ class _AddExpenseSheet extends StatefulWidget {
     required this.controller,
     this.editing,
     this.presetCategoryId,
+    this.presetDate,
   });
 
   final PaceController controller;
   final TransactionItem? editing;
   final String? presetCategoryId;
+  final DateTime? presetDate;
 
   @override
   State<_AddExpenseSheet> createState() => _AddExpenseSheetState();
@@ -50,6 +57,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
   late String _rawAmount;
   late String? _categoryId;
   late DateTime _date;
+  String? _receiptPath;
   late TextEditingController _noteCtrl;
   bool _showNoteField = false;
   bool _cursorOn = true;
@@ -69,7 +77,8 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
     _categoryId = e?.categoryId ??
         widget.presetCategoryId ??
         (cats.isNotEmpty ? cats.first.id : null);
-    _date = e?.date ?? widget.controller.now;
+    _date = e?.date ?? widget.presetDate ?? widget.controller.now;
+    _receiptPath = e?.receiptPath;
     final initialNote = e?.title ?? '';
     _noteCtrl = TextEditingController(
       text: e != null
@@ -175,6 +184,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
       categoryId: _isIncome ? null : _categoryId,
       date: _date,
       note: note,
+      receiptPath: _receiptPath,
       createdAt: widget.editing?.createdAt ?? DateTime.now(),
     );
     await widget.controller.saveTransaction(item);
@@ -193,6 +203,110 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
     if (mounted) Navigator.pop(context);
   }
 
+  Future<void> _pickReceipt() async {
+    final c = context.pace;
+    final t = Theme.of(context).textTheme;
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 10),
+            ListTile(
+              leading: Icon(Icons.photo_camera_outlined, color: c.ink),
+              title: Text('Take photo', style: t.bodyLarge),
+              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+            ),
+            ListTile(
+              leading: Icon(Icons.photo_library_outlined, color: c.ink),
+              title: Text('Choose from gallery', style: t.bodyLarge),
+              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (source == null) return;
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        imageQuality: 80,
+      );
+      if (picked == null) return;
+      final saved = await PaceLocalFiles.persistReceiptImage(picked.path);
+      if (saved != null && mounted) {
+        HapticFeedback.selectionClick();
+        setState(() => _receiptPath = saved);
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not attach receipt photo')),
+        );
+      }
+    }
+  }
+
+  void _previewReceipt() {
+    final path = _receiptPath;
+    if (path == null) return;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.black,
+        insetPadding: const EdgeInsets.all(16),
+        child: Stack(
+          children: [
+            InteractiveViewer(
+              child: Image.file(
+                File(path),
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => const Padding(
+                  padding: EdgeInsets.all(32),
+                  child: Text(
+                    'Receipt file unavailable',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: IconButton(
+                onPressed: () => Navigator.pop(ctx),
+                icon: const Icon(Icons.close_rounded, color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _applyPreset(QuickPreset preset) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _isIncome = false;
+      _rawAmount = preset.amount == preset.amount.roundToDouble()
+          ? preset.amount.toStringAsFixed(0)
+          : preset.amount.toStringAsFixed(2);
+      if (preset.categoryId != null) {
+        _categoryId = preset.categoryId;
+      }
+      _noteCtrl.text = preset.title;
+      _showNoteField = true;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.pace;
@@ -205,6 +319,9 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
     final screenH = MediaQuery.sizeOf(context).height;
     final isCompactH = screenH < 720;
     final categories = widget.controller.categories;
+    final presets = widget.editing == null && !_isIncome && !isCompactH
+        ? widget.controller.frequentPresets
+        : const <QuickPreset>[];
 
     return Padding(
       padding: EdgeInsets.only(top: isCompactH ? 28 : 48, bottom: bottomInset),
@@ -268,6 +385,48 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                 ],
               ),
             ),
+
+            // Quick-add learned presets (one-tap fill on new expenses)
+            if (presets.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 30,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  itemCount: presets.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 6),
+                  itemBuilder: (_, i) {
+                    final p = presets[i];
+                    return GestureDetector(
+                      onTap: () => _applyPreset(p),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.surfaceSubtle.withValues(alpha: 0.9),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${p.title} · ${widget.controller.formatMoney(p.amount)}',
+                          style: PaceTheme.tabular(
+                            TextStyle(
+                              fontFamily: PaceTheme.fontFamily,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: c.muted,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
 
             // Giant serene centered amount
             Flexible(
@@ -417,34 +576,97 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                         ),
                       ],
                     )
-                  : Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        GestureDetector(
-                          onTap: () => setState(() => _showNoteField = true),
-                          child: Text(
-                            'Add a note',
-                            style: t.bodyMedium?.copyWith(
-                              color: c.muted,
-                              fontWeight: FontWeight.w500,
+                  : FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          GestureDetector(
+                            onTap: () => setState(() => _showNoteField = true),
+                            child: Text(
+                              'Add a note',
+                              style: t.bodyMedium?.copyWith(
+                                color: c.muted,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Text('·', style: TextStyle(color: c.muted)),
-                        ),
-                        GestureDetector(
-                          onTap: _pickDate,
-                          child: Text(
-                            _formatDateLabel(_date),
-                            style: t.bodyMedium?.copyWith(
-                              color: c.ink,
-                              fontWeight: FontWeight.w500,
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Text('·', style: TextStyle(color: c.muted)),
+                          ),
+                          GestureDetector(
+                            onTap: _pickDate,
+                            child: Text(
+                              _formatDateLabel(_date),
+                              style: t.bodyMedium?.copyWith(
+                                color: c.ink,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Text('·', style: TextStyle(color: c.muted)),
+                          ),
+                          if (_receiptPath != null)
+                            GestureDetector(
+                              onTap: _previewReceipt,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: Image.file(
+                                      File(_receiptPath!),
+                                      width: 22,
+                                      height: 22,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => Icon(
+                                        Icons.receipt_outlined,
+                                        size: 16,
+                                        color: c.sage,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  GestureDetector(
+                                    onTap: () =>
+                                        setState(() => _receiptPath = null),
+                                    child: Icon(
+                                      Icons.close_rounded,
+                                      size: 15,
+                                      color: c.muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else
+                            GestureDetector(
+                              onTap: _pickReceipt,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.photo_camera_outlined,
+                                    size: 15,
+                                    color: c.muted,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'Receipt',
+                                    style: t.bodyMedium?.copyWith(
+                                      color: c.muted,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
             ),
 
