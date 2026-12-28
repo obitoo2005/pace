@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle track ring -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M54,32 A22,22 0 1,1 53.99,32"
+        android:strokeWidth="6.5"
+        android:strokeColor="#2E3D35"
+        android:strokeLineCap="round" />
+    <!-- Active calm sage arc (~68% sweep) -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M54,32 A22,22 0 1,1 33.8,62.8"
+        android:strokeWidth="6.5"
+        android:strokeColor="#7FB096"
+        android:strokeLineCap="round" />
+    <!-- Centered dot -->
+    <path
+        android:fillColor="#F2F0EB"
+        android:pathData="M54,50 A4,4 0 1,1 53.99,50" />
+</vector>

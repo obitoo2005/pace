@@ -1,0 +1,332 @@
+import 'package:material_ui/material_ui.dart';
+
+class PastelSwatch {
+  const PastelSwatch({
+    required this.key,
+    required this.label,
+    required this.accentLight,
+    required this.tintLight,
+    required this.accentDark,
+    required this.tintDark,
+  });
+
+  final String key;
+  final String label;
+  final Color accentLight;
+  final Color tintLight;
+  final Color accentDark;
+  final Color tintDark;
+
+  Color accent(bool isDark) => isDark ? accentDark : accentLight;
+  Color tint(bool isDark) => isDark ? tintDark : tintLight;
+}
+
+class CategoryPalette {
+  static const List<PastelSwatch> swatches = [
+    PastelSwatch(
+      key: 'sage',
+      label: 'Sage',
+      accentLight: Color(0xFF5E8E75),
+      tintLight: Color(0xFFE4EFE9),
+      accentDark: Color(0xFF7FB096),
+      tintDark: Color(0xFF213128),
+    ),
+    PastelSwatch(
+      key: 'lavender',
+      label: 'Lavender',
+      accentLight: Color(0xFF887CB3),
+      tintLight: Color(0xFFE8E3F0),
+      accentDark: Color(0xFFA89ED0),
+      tintDark: Color(0xFF2A2636),
+    ),
+    PastelSwatch(
+      key: 'butter',
+      label: 'Butter',
+      accentLight: Color(0xFFC49E48),
+      tintLight: Color(0xFFF4ECD6),
+      accentDark: Color(0xFFD9B86A),
+      tintDark: Color(0xFF302A1D),
+    ),
+    PastelSwatch(
+      key: 'blue',
+      label: 'Blue',
+      accentLight: Color(0xFF638DB5),
+      tintLight: Color(0xFFDCE8F2),
+      accentDark: Color(0xFF84ACD1),
+      tintDark: Color(0xFF1F2B36),
+    ),
+    PastelSwatch(
+      key: 'peach',
+      label: 'Peach',
+      accentLight: Color(0xFFC27F69),
+      tintLight: Color(0xFFF3E2DA),
+      accentDark: Color(0xFFD99D88),
+      tintDark: Color(0xFF332520),
+    ),
+    PastelSwatch(
+      key: 'rose',
+      label: 'Rose',
+      accentLight: Color(0xFFB87489),
+      tintLight: Color(0xFFF2E2E7),
+      accentDark: Color(0xFFD393A7),
+      tintDark: Color(0xFF322228),
+    ),
+    PastelSwatch(
+      key: 'slate',
+      label: 'Slate',
+      accentLight: Color(0xFF6F7F80),
+      tintLight: Color(0xFFE4E9E9),
+      accentDark: Color(0xFF96A6A8),
+      tintDark: Color(0xFF242B2B),
+    ),
+  ];
+
+  static PastelSwatch byKey(String key) {
+    return swatches.firstWhere(
+      (s) => s.key == key,
+      orElse: () => swatches.first,
+    );
+  }
+}
+
+class CategoryIcons {
+  static const Map<String, IconData> all = {
+    'home': Icons.home_rounded,
+    'groceries': Icons.shopping_basket_rounded,
+    'dining': Icons.local_cafe_rounded,
+    'transport': Icons.directions_bus_rounded,
+    'shopping': Icons.shopping_bag_rounded,
+    'health': Icons.favorite_rounded,
+    'bills': Icons.receipt_long_rounded,
+    'travel': Icons.flight_rounded,
+    'fun': Icons.auto_awesome_rounded,
+    'fitness': Icons.fitness_center_rounded,
+    'education': Icons.menu_book_rounded,
+    'subscriptions': Icons.subscriptions_rounded,
+    'pets': Icons.pets_rounded,
+    'gifts': Icons.card_giftcard_rounded,
+    'savings': Icons.savings_rounded,
+    'other': Icons.category_rounded,
+  };
+
+  static IconData byKey(String key) => all[key] ?? Icons.category_rounded;
+}
+
+class BudgetCategory {
+  const BudgetCategory({
+    required this.id,
+    required this.name,
+    required this.iconKey,
+    required this.colorKey,
+    required this.monthlyLimit,
+    required this.sortOrder,
+  });
+
+  final String id;
+  final String name;
+  final String iconKey;
+  final String colorKey;
+  final double monthlyLimit;
+  final int sortOrder;
+
+  PastelSwatch get swatch => CategoryPalette.byKey(colorKey);
+  IconData get icon => CategoryIcons.byKey(iconKey);
+
+  BudgetCategory copyWith({
+    String? id,
+    String? name,
+    String? iconKey,
+    String? colorKey,
+    double? monthlyLimit,
+    int? sortOrder,
+  }) {
+    return BudgetCategory(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      iconKey: iconKey ?? this.iconKey,
+      colorKey: colorKey ?? this.colorKey,
+      monthlyLimit: monthlyLimit ?? this.monthlyLimit,
+      sortOrder: sortOrder ?? this.sortOrder,
+    );
+  }
+
+  Map<String, Object?> toMap() => {
+        'id': id,
+        'name': name,
+        'icon_key': iconKey,
+        'color_key': colorKey,
+        'monthly_limit': monthlyLimit,
+        'sort_order': sortOrder,
+      };
+
+  factory BudgetCategory.fromMap(Map<String, Object?> map) => BudgetCategory(
+        id: map['id'] as String,
+        name: map['name'] as String,
+        iconKey: map['icon_key'] as String? ?? 'other',
+        colorKey: map['color_key'] as String? ?? 'sage',
+        monthlyLimit: (map['monthly_limit'] as num).toDouble(),
+        sortOrder: (map['sort_order'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class TransactionItem {
+  const TransactionItem({
+    required this.id,
+    required this.title,
+    required this.amount,
+    required this.isIncome,
+    required this.categoryId,
+    required this.date,
+    this.note = '',
+    required this.createdAt,
+  });
+
+  final String id;
+  final String title;
+  final double amount;
+  final bool isIncome;
+  final String? categoryId;
+  final DateTime date;
+  final String note;
+  final DateTime createdAt;
+
+  TransactionItem copyWith({
+    String? id,
+    String? title,
+    double? amount,
+    bool? isIncome,
+    String? categoryId,
+    bool clearCategory = false,
+    DateTime? date,
+    String? note,
+    DateTime? createdAt,
+  }) {
+    return TransactionItem(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      amount: amount ?? this.amount,
+      isIncome: isIncome ?? this.isIncome,
+      categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
+      date: date ?? this.date,
+      note: note ?? this.note,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  Map<String, Object?> toMap() => {
+        'id': id,
+        'title': title,
+        'amount': amount,
+        'is_income': isIncome ? 1 : 0,
+        'category_id': categoryId,
+        'date': date.millisecondsSinceEpoch,
+        'note': note,
+        'created_at': createdAt.millisecondsSinceEpoch,
+      };
+
+  factory TransactionItem.fromMap(Map<String, Object?> map) => TransactionItem(
+        id: map['id'] as String,
+        title: map['title'] as String,
+        amount: (map['amount'] as num).toDouble(),
+        isIncome: ((map['is_income'] as num?)?.toInt() ?? 0) == 1,
+        categoryId: map['category_id'] as String?,
+        date: DateTime.fromMillisecondsSinceEpoch((map['date'] as num).toInt()),
+        note: (map['note'] as String?) ?? '',
+        createdAt: DateTime.fromMillisecondsSinceEpoch(
+            (map['created_at'] as num?)?.toInt() ??
+                (map['date'] as num).toInt()),
+      );
+}
+
+class CurrencyOption {
+  const CurrencyOption(this.code, this.symbol, this.label,
+      {this.decimals = 2, this.spaceAfter = false});
+
+  final String code;
+  final String symbol;
+  final String label;
+  final int decimals;
+  final bool spaceAfter;
+
+  static const List<CurrencyOption> all = [
+    CurrencyOption('USD', '\$', 'US Dollar'),
+    CurrencyOption('EUR', '€', 'Euro'),
+    CurrencyOption('GBP', '£', 'British Pound'),
+    CurrencyOption('PKR', 'Rs', 'Pakistani Rupee',
+        decimals: 0, spaceAfter: true),
+    CurrencyOption('INR', '₹', 'Indian Rupee', decimals: 0),
+    CurrencyOption('AED', 'AED', 'UAE Dirham', spaceAfter: true),
+    CurrencyOption('SAR', 'SAR', 'Saudi Riyal', spaceAfter: true),
+    CurrencyOption('CAD', 'C\$', 'Canadian Dollar'),
+    CurrencyOption('AUD', 'A\$', 'Australian Dollar'),
+    CurrencyOption('JPY', '¥', 'Japanese Yen', decimals: 0),
+    CurrencyOption('CHF', 'CHF', 'Swiss Franc', spaceAfter: true),
+  ];
+
+  static CurrencyOption byCode(String code) {
+    return all.firstWhere(
+      (c) => c.code == code,
+      orElse: () => all.first,
+    );
+  }
+}
+
+class PaceSettings {
+  const PaceSettings({
+    this.currencyCode = 'USD',
+    this.themeMode = ThemeMode.system,
+    this.monthlyBudgetOverride,
+    this.hasCompletedOnboarding = false,
+  });
+
+  final String currencyCode;
+  final ThemeMode themeMode;
+  final double? monthlyBudgetOverride;
+  final bool hasCompletedOnboarding;
+
+  CurrencyOption get currency => CurrencyOption.byCode(currencyCode);
+
+  PaceSettings copyWith({
+    String? currencyCode,
+    ThemeMode? themeMode,
+    double? monthlyBudgetOverride,
+    bool clearBudgetOverride = false,
+    bool? hasCompletedOnboarding,
+  }) {
+    return PaceSettings(
+      currencyCode: currencyCode ?? this.currencyCode,
+      themeMode: themeMode ?? this.themeMode,
+      monthlyBudgetOverride: clearBudgetOverride
+          ? null
+          : (monthlyBudgetOverride ?? this.monthlyBudgetOverride),
+      hasCompletedOnboarding:
+          hasCompletedOnboarding ?? this.hasCompletedOnboarding,
+    );
+  }
+}
+
+class DayLogGroup {
+  const DayLogGroup({
+    required this.day,
+    required this.totalSpent,
+    required this.totalIncome,
+    required this.items,
+  });
+
+  final DateTime day;
+  final double totalSpent;
+  final double totalIncome;
+  final List<TransactionItem> items;
+}
+
+class MonthBarPoint {
+  const MonthBarPoint({
+    required this.month,
+    required this.spent,
+    required this.budget,
+  });
+
+  final int month;
+  final double spent;
+  final double budget;
+}
