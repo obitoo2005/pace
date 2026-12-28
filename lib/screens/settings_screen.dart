@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
@@ -45,7 +46,12 @@ class SettingsScreen extends StatelessWidget {
           ),
           body: ListView(
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 48),
+            padding: EdgeInsets.fromLTRB(
+              24,
+              12,
+              24,
+              math.max(48.0, MediaQuery.paddingOf(context).bottom + 24.0),
+            ),
             children: [
               Text('BUDGET', style: t.labelSmall),
               const SizedBox(height: 10),
@@ -114,28 +120,38 @@ class SettingsScreen extends StatelessWidget {
                   children: [
                     Padding(
                       padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.palette_outlined,
-                              size: 20, color: c.muted),
-                          const SizedBox(width: 16),
-                          Expanded(child: Text('Theme', style: t.bodyLarge)),
-                          PaceSegmentedToggle(
-                            options: const ['Auto', 'Light', 'Dark'],
-                            compact: true,
-                            selectedIndex: s.themeMode == ThemeMode.system
-                                ? 0
-                                : (s.themeMode == ThemeMode.light ? 1 : 2),
-                            onChanged: (idx) {
-                              final nextMode = idx == 0
-                                  ? ThemeMode.system
-                                  : (idx == 1
-                                      ? ThemeMode.light
-                                      : ThemeMode.dark);
-                              controller.updateSettings(
-                                s.copyWith(themeMode: nextMode),
-                              );
-                            },
+                          Row(
+                            children: [
+                              Icon(Icons.palette_outlined,
+                                  size: 20, color: c.muted),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                  child: Text('Theme', style: t.bodyLarge)),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Padding(
+                            padding: const EdgeInsets.only(left: 36),
+                            child: PaceSegmentedToggle(
+                              options: const ['Auto', 'Light', 'Dark'],
+                              compact: true,
+                              selectedIndex: s.themeMode == ThemeMode.system
+                                  ? 0
+                                  : (s.themeMode == ThemeMode.light ? 1 : 2),
+                              onChanged: (idx) {
+                                final nextMode = idx == 0
+                                    ? ThemeMode.system
+                                    : (idx == 1
+                                        ? ThemeMode.light
+                                        : ThemeMode.dark);
+                                controller.updateSettings(
+                                  s.copyWith(themeMode: nextMode),
+                                );
+                              },
+                            ),
                           ),
                         ],
                       ),
@@ -152,24 +168,31 @@ class SettingsScreen extends StatelessWidget {
                                   size: 20, color: c.muted),
                               const SizedBox(width: 16),
                               Expanded(
-                                child: Text('Liquid Glass', style: t.bodyLarge),
-                              ),
-                              PaceSegmentedToggle(
-                                options: const ['Auto', 'On', 'Off'],
-                                compact: true,
-                                selectedIndex: s.glassMode.index,
-                                onChanged: (idx) => controller.updateSettings(
-                                  s.copyWith(
-                                      glassMode: GlassMode.values[idx]),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Liquid Glass', style: t.bodyLarge),
+                                    const SizedBox(height: 1),
+                                    Text(
+                                      'Android 12+ frosted chrome · $glassStatus',
+                                      style:
+                                          t.bodySmall?.copyWith(fontSize: 11.5),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
+                          const SizedBox(height: 10),
                           Padding(
-                            padding: const EdgeInsets.only(left: 36, top: 4),
-                            child: Text(
-                              'Android 12+ frosted chrome · $glassStatus',
-                              style: t.bodySmall?.copyWith(fontSize: 11.5),
+                            padding: const EdgeInsets.only(left: 36),
+                            child: PaceSegmentedToggle(
+                              options: const ['Auto', 'On', 'Off'],
+                              compact: true,
+                              selectedIndex: s.glassMode.index,
+                              onChanged: (idx) => controller.updateSettings(
+                                s.copyWith(glassMode: GlassMode.values[idx]),
+                              ),
                             ),
                           ),
                         ],
@@ -300,7 +323,7 @@ class SettingsScreen extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (ctx) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -720,6 +743,7 @@ class _SettingsRow extends StatelessWidget {
               ),
             ),
             if (trailing.isNotEmpty) ...[
+              const SizedBox(width: 12),
               Flexible(
                 child: Text(
                   trailing,
@@ -762,7 +786,7 @@ class _SettingsToggleRow extends StatelessWidget {
     final c = context.pace;
     final t = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
       child: Row(
         children: [
           Icon(icon, size: 20, color: c.muted),
@@ -777,8 +801,10 @@ class _SettingsToggleRow extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(width: 8),
           Transform.scale(
-            scale: 0.85,
+            scale: 0.84,
+            alignment: Alignment.centerRight,
             child: Switch(
               value: value,
               activeTrackColor: c.sage,

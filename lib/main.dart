@@ -255,6 +255,7 @@ class _PaceShellState extends State<PaceShell> {
       bottomNavigationBar: PaceBottomBar(
         currentIndex: _tab,
         glassEnabled: widget.controller.shouldUseLiquidGlass,
+        onAdd: _openAddExpense,
         onTap: (index) {
           setState(() {
             if (index == 2 && _tab != 2) {

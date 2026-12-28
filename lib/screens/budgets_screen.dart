@@ -28,7 +28,12 @@ class BudgetsScreen extends StatelessWidget {
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 130),
+          padding: EdgeInsets.fromLTRB(
+            24,
+            20,
+            24,
+            PaceBottomBar.clearanceFor(context) + 18,
+          ),
           children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -121,6 +126,7 @@ class BudgetsScreen extends StatelessWidget {
                                 ],
                               ),
                             ),
+                            const SizedBox(width: 10),
                             Text(
                               isOver
                                   ? '${controller.formatMoney(left.abs())} over'

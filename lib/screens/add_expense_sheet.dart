@@ -21,7 +21,7 @@ Future<void> showAddExpenseSheet(
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.32),
+    barrierColor: Colors.black.withValues(alpha: 0.24),
     builder: (ctx) => _AddExpenseSheet(
       controller: controller,
       editing: editing,
@@ -202,19 +202,21 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
     final displayAmount = _rawAmount.isEmpty ? '0' : _rawAmount;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final bottomSafe = MediaQuery.paddingOf(context).bottom;
+    final screenH = MediaQuery.sizeOf(context).height;
+    final isCompactH = screenH < 720;
     final categories = widget.controller.categories;
 
     return Padding(
-      padding: EdgeInsets.only(top: 48, bottom: bottomInset),
+      padding: EdgeInsets.only(top: isCompactH ? 28 : 48, bottom: bottomInset),
       child: LiquidGlassSurface(
         enabled: widget.controller.shouldUseLiquidGlass,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-        blurSigma: 30,
+        blurSigma: 24,
         tintColor: c.surface,
         tintOpacity: widget.controller.shouldUseLiquidGlass
-            ? (c.isDark ? 0.80 : 0.86)
+            ? (c.isDark ? 0.58 : 0.68)
             : null,
-        shadowOpacity: 0.7,
+        shadowOpacity: 0.65,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -238,11 +240,14 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                   const SizedBox(width: 40),
                   Expanded(
                     child: Center(
-                      child: PaceSegmentedToggle(
-                        options: const ['Expense', 'Income'],
-                        selectedIndex: _isIncome ? 1 : 0,
-                        onChanged: (idx) =>
-                            setState(() => _isIncome = idx == 1),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: PaceSegmentedToggle(
+                          options: const ['Expense', 'Income'],
+                          selectedIndex: _isIncome ? 1 : 0,
+                          onChanged: (idx) =>
+                              setState(() => _isIncome = idx == 1),
+                        ),
                       ),
                     ),
                   ),
@@ -267,40 +272,47 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
             // Giant serene centered amount
             Flexible(
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 24),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text(
-                      '${cur.symbol}$sep$displayAmount',
-                      style: PaceTheme.tabular(
-                        TextStyle(
-                          fontFamily: PaceTheme.fontFamily,
-                          fontSize: 48,
-                          fontWeight: FontWeight.w500,
-                          letterSpacing: -1.8,
-                          color: _rawAmount.isEmpty
-                              ? c.muted.withValues(alpha: 0.45)
-                              : (_isIncome ? c.sage : c.ink),
+                padding: EdgeInsets.symmetric(
+                  vertical: isCompactH ? 18 : 26,
+                  horizontal: 24,
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        '${cur.symbol}$sep$displayAmount',
+                        maxLines: 1,
+                        style: PaceTheme.tabular(
+                          TextStyle(
+                            fontFamily: PaceTheme.fontFamily,
+                            fontSize: 48,
+                            fontWeight: FontWeight.w500,
+                            letterSpacing: -1.8,
+                            color: _rawAmount.isEmpty
+                                ? c.muted.withValues(alpha: 0.45)
+                                : (_isIncome ? c.sage : c.ink),
+                          ),
                         ),
                       ),
-                    ),
-                    AnimatedOpacity(
-                      opacity: _cursorOn ? 0.65 : 0.0,
-                      duration: const Duration(milliseconds: 120),
-                      child: Container(
-                        width: 2,
-                        height: 36,
-                        margin: const EdgeInsets.only(left: 4),
-                        decoration: BoxDecoration(
-                          color: _isIncome ? c.sage : c.ink,
-                          borderRadius: BorderRadius.circular(1),
+                      AnimatedOpacity(
+                        opacity: _cursorOn ? 0.65 : 0.0,
+                        duration: const Duration(milliseconds: 120),
+                        child: Container(
+                          width: 2,
+                          height: 36,
+                          margin: const EdgeInsets.only(left: 4),
+                          decoration: BoxDecoration(
+                            color: _isIncome ? c.sage : c.ink,
+                            borderRadius: BorderRadius.circular(1),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -444,13 +456,22 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                 padding: const EdgeInsets.symmetric(horizontal: 18),
                 child: Column(
                   children: [
-                    _KeypadRow(keys: const ['1', '2', '3'], onKey: _onKey),
-                    _KeypadRow(keys: const ['4', '5', '6'], onKey: _onKey),
-                    _KeypadRow(keys: const ['7', '8', '9'], onKey: _onKey),
                     _KeypadRow(
-                      keys: const ['.', '0', 'back'],
-                      onKey: _onKey,
-                    ),
+                        keys: const ['1', '2', '3'],
+                        onKey: _onKey,
+                        height: isCompactH ? 48 : 54),
+                    _KeypadRow(
+                        keys: const ['4', '5', '6'],
+                        onKey: _onKey,
+                        height: isCompactH ? 48 : 54),
+                    _KeypadRow(
+                        keys: const ['7', '8', '9'],
+                        onKey: _onKey,
+                        height: isCompactH ? 48 : 54),
+                    _KeypadRow(
+                        keys: const ['.', '0', 'back'],
+                        onKey: _onKey,
+                        height: isCompactH ? 48 : 54),
                   ],
                 ),
               ),
@@ -497,10 +518,15 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
 }
 
 class _KeypadRow extends StatelessWidget {
-  const _KeypadRow({required this.keys, required this.onKey});
+  const _KeypadRow({
+    required this.keys,
+    required this.onKey,
+    this.height = 54,
+  });
 
   final List<String> keys;
   final ValueChanged<String> onKey;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -512,7 +538,7 @@ class _KeypadRow extends StatelessWidget {
             onTap: () => onKey(k),
             borderRadius: BorderRadius.circular(18),
             child: SizedBox(
-              height: 56,
+              height: height,
               child: Center(
                 child: k == 'back'
                     ? Icon(Icons.backspace_outlined, size: 21, color: c.ink)

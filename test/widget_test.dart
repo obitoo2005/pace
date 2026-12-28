@@ -300,4 +300,72 @@ void main() {
     expect(find.text('Start fresh'), findsOneWidget);
     expect(find.text('Preview with sample data'), findsOneWidget);
   });
+
+  testWidgets('Narrow 360dp phone renders Home, tabs, Settings, and sheet cleanly',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 1920);
+    tester.view.devicePixelRatio = 3.0; // 360 x 640 dp
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final fixedNow = DateTime(2026, 12, 22, 12, 0);
+    final repo = MemoryPaceRepository(
+      initialCategories: defaultPaceCategories(),
+      initialTransactions: buildSampleTransactions(fixedNow),
+      initialSettings: const PaceSettings(
+        currencyCode: 'PKR',
+        hasCompletedOnboarding: true,
+        glassMode: GlassMode.on,
+      ),
+    );
+    final ctrl = PaceController(
+      repository: repo,
+      clock: () => fixedNow,
+      initialAndroidSdkInt: 34,
+    );
+    await ctrl.init();
+
+    await tester.pumpWidget(PaceApp(controller: ctrl));
+    await tester.pumpAndSettle();
+
+    expect(find.text('December'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Settings (Theme & Liquid Glass rows)
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Liquid Glass'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Liquid Glass'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+    await tester.pumpAndSettle();
+
+    // Check remaining tabs at 360dp width
+    await tester.tap(find.text('Budgets'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bills & Rent'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Log'));
+    await tester.pumpAndSettle();
+    expect(find.text('Whole Foods'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Summary'));
+    await tester.pumpAndSettle();
+    expect(find.text('AVG / DAY'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Add expense sheet on compact height
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Save'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

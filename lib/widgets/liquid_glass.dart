@@ -4,20 +4,26 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/pace_theme.dart';
 
-/// Real-time GPU frosted Liquid Glass surface for Android 12+ (Impeller).
-/// Falls back cleanly to a calm translucent matte surface when [enabled] is false.
+/// Real-time GPU frosted & vibrancy-boosted Liquid Glass surface for Android 12+.
+///
+/// Properly layers base tint *under* a directional optical specular sheen and
+/// subtle vibrancy saturation boost so Flutter's [BoxDecoration.gradient] never
+/// wipes out [tintColor], and scrolling content visibly refracts through.
+/// Falls back cleanly to a calm matte surface when [enabled] is false.
 class LiquidGlassSurface extends StatelessWidget {
   const LiquidGlassSurface({
     super.key,
     required this.child,
     required this.enabled,
     this.borderRadius = const BorderRadius.all(Radius.circular(999)),
-    this.blurSigma = 22,
+    this.blurSigma = 16,
     this.tintColor,
     this.tintOpacity,
     this.padding = EdgeInsets.zero,
     this.shadowOpacity = 1.0,
     this.useBorder = true,
+    this.darkSheen = false,
+    this.highlightAlignX = -0.6,
   });
 
   final Widget child;
@@ -29,51 +35,66 @@ class LiquidGlassSurface extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final double shadowOpacity;
   final bool useBorder;
+  final bool darkSheen;
+
+  /// Horizontal position (`-1.0..1.0`) of the soft moving specular caustic.
+  final double highlightAlignX;
+
+  /// Subtle saturation matrix (1.28×) to recreate optical liquid vibrancy.
+  static const _vibrancyFilter = ColorFilter.matrix(<double>[
+    1.18, -0.14, -0.04, 0, 0,
+    -0.06, 1.18, -0.12, 0, 0,
+    -0.04, -0.14, 1.18, 0, 0,
+    0, 0, 0, 1, 0,
+  ]);
 
   @override
   Widget build(BuildContext context) {
     final c = context.pace;
-    final defaultTint = c.isDark
-        ? const Color(0xFF1F2622).withValues(alpha: tintOpacity ?? 0.56)
-        : Colors.white.withValues(alpha: tintOpacity ?? 0.62);
-    final fill = tintColor != null
-        ? (tintOpacity != null
-            ? tintColor!.withValues(alpha: tintOpacity!)
-            : tintColor!)
-        : defaultTint;
+
+    final Color effectiveTint;
+    if (tintColor != null) {
+      effectiveTint = tintOpacity != null
+          ? tintColor!.withValues(alpha: tintOpacity!)
+          : tintColor!;
+    } else {
+      final alpha = tintOpacity ?? (c.isDark ? 0.14 : 0.16);
+      effectiveTint = (c.isDark ? const Color(0xFF1A211D) : Colors.white)
+          .withValues(alpha: alpha);
+    }
 
     final matteFill = tintColor ?? c.surface;
+    final useDarkHighlights = c.isDark || darkSheen;
 
-    final inner = CustomPaint(
+    final sheenGradient = LinearGradient(
+      begin: Alignment(highlightAlignX.clamp(-1.0, 1.0), -1.0),
+      end: Alignment(-highlightAlignX.clamp(-1.0, 1.0) * 0.5, 1.0),
+      colors: useDarkHighlights
+          ? [
+              Colors.white.withValues(alpha: darkSheen ? 0.22 : 0.14),
+              Colors.white.withValues(alpha: 0.01),
+              Colors.white.withValues(alpha: darkSheen ? 0.09 : 0.05),
+            ]
+          : [
+              Colors.white.withValues(alpha: 0.28),
+              Colors.white.withValues(alpha: 0.02),
+              Colors.white.withValues(alpha: 0.12),
+            ],
+      stops: const [0.0, 0.45, 1.0],
+    );
+
+    final innerContent = CustomPaint(
       foregroundPainter: enabled && useBorder
-          ? _GlassRimPainter(
+          ? _LiquidRimPainter(
               borderRadius: borderRadius,
-              isDark: c.isDark,
+              isDark: useDarkHighlights,
+              highlightAlignX: highlightAlignX,
             )
           : null,
-      child: Container(
-        padding: padding,
+      child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: borderRadius,
-          color: enabled ? fill : matteFill,
-          gradient: enabled
-              ? LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: c.isDark
-                      ? [
-                          Colors.white.withValues(alpha: 0.11),
-                          Colors.white.withValues(alpha: 0.02),
-                          Colors.white.withValues(alpha: 0.05),
-                        ]
-                      : [
-                          Colors.white.withValues(alpha: 0.50),
-                          Colors.white.withValues(alpha: 0.14),
-                          Colors.white.withValues(alpha: 0.30),
-                        ],
-                  stops: const [0.0, 0.52, 1.0],
-                )
-              : null,
+          color: enabled ? effectiveTint : matteFill,
           border: !enabled && useBorder
               ? Border.all(
                   color: c.isDark ? c.border : c.divider,
@@ -81,26 +102,45 @@ class LiquidGlassSurface extends StatelessWidget {
                 )
               : null,
         ),
-        child: child,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: borderRadius,
+            gradient: enabled ? sheenGradient : null,
+          ),
+          child: Padding(
+            padding: padding,
+            child: child,
+          ),
+        ),
       ),
     );
 
-    return Container(
+    final backdropFilter = ImageFilter.compose(
+      outer: ImageFilter.blur(
+        sigmaX: blurSigma,
+        sigmaY: blurSigma,
+        tileMode: TileMode.mirror,
+      ),
+      inner: _vibrancyFilter,
+    );
+
+    return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: borderRadius,
         boxShadow: [
           BoxShadow(
-            color: (c.isDark ? Colors.black : const Color(0xFF1F2421)).withValues(
+            color: (c.isDark ? Colors.black : const Color(0xFF18211C))
+                .withValues(
               alpha: (c.isDark ? 0.38 : 0.09) * shadowOpacity,
             ),
-            blurRadius: enabled ? 28 : 18,
-            spreadRadius: -2,
-            offset: const Offset(0, 10),
+            blurRadius: enabled ? 24 : 16,
+            spreadRadius: -4,
+            offset: const Offset(0, 8),
           ),
-          if (enabled && !c.isDark)
+          if (enabled && !c.isDark && !darkSheen)
             BoxShadow(
-              color: Colors.white.withValues(alpha: 0.45 * shadowOpacity),
-              blurRadius: 1,
+              color: Colors.white.withValues(alpha: 0.50 * shadowOpacity),
+              blurRadius: 1.5,
               offset: const Offset(0, -1),
             ),
         ],
@@ -109,73 +149,89 @@ class LiquidGlassSurface extends StatelessWidget {
         borderRadius: borderRadius,
         child: enabled
             ? BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-                child: inner,
+                filter: backdropFilter,
+                child: innerContent,
               )
-            : inner,
+            : innerContent,
       ),
     );
   }
 }
 
-/// Optical specular rim & subtle inner Fresnel sheen matching liquid glass chrome.
-class _GlassRimPainter extends CustomPainter {
-  const _GlassRimPainter({
+/// Crisp optical Fresnel rim, subtle light-mode contour, and inner meniscus glint.
+class _LiquidRimPainter extends CustomPainter {
+  const _LiquidRimPainter({
     required this.borderRadius,
     required this.isDark,
+    required this.highlightAlignX,
   });
 
   final BorderRadius borderRadius;
   final bool isDark;
+  final double highlightAlignX;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final rrect = borderRadius.toRRect(rect).deflate(0.6);
 
+    // Whisper-thin dark contour on light mode so transparent glass reads clearly
+    if (!isDark) {
+      final contourPaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.85
+        ..color = const Color(0xFF18211C).withValues(alpha: 0.08);
+      canvas.drawRRect(borderRadius.toRRect(rect).deflate(0.4), contourPaint);
+    }
+
+    final rrect = borderRadius.toRRect(rect).deflate(0.75);
+    final align = highlightAlignX.clamp(-1.0, 1.0);
+
+    // Outer chromatic Fresnel rim reacting to highlight direction
     final rimPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.25
+      ..strokeWidth = 1.1
       ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
+        begin: Alignment(align, -1.0),
+        end: Alignment(-align, 1.0),
         colors: isDark
             ? [
-                Colors.white.withValues(alpha: 0.34),
+                Colors.white.withValues(alpha: 0.46),
                 Colors.white.withValues(alpha: 0.06),
-                const Color(0xFF9ACBB0).withValues(alpha: 0.14),
-                Colors.white.withValues(alpha: 0.22),
+                const Color(0xFF9ACBB0).withValues(alpha: 0.24),
+                Colors.white.withValues(alpha: 0.24),
               ]
             : [
-                Colors.white.withValues(alpha: 0.92),
-                Colors.white.withValues(alpha: 0.28),
-                const Color(0xFF5E8E75).withValues(alpha: 0.14),
-                Colors.white.withValues(alpha: 0.72),
+                Colors.white.withValues(alpha: 0.96),
+                Colors.white.withValues(alpha: 0.20),
+                const Color(0xFF5E8E75).withValues(alpha: 0.18),
+                Colors.white.withValues(alpha: 0.80),
               ],
-        stops: const [0.0, 0.38, 0.72, 1.0],
+        stops: const [0.0, 0.35, 0.72, 1.0],
       ).createShader(rect);
 
     canvas.drawRRect(rrect, rimPaint);
 
-    // Subtle crisp inner highlight line along the very top edge.
-    final innerRect = borderRadius.toRRect(rect).deflate(1.7);
-    final innerPaint = Paint()
+    // Inner liquid meniscus specular glint along top edge
+    final innerRRect = borderRadius.toRRect(rect).deflate(1.8);
+    final glintPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.7
+      ..strokeWidth = 0.75
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          Colors.white.withValues(alpha: isDark ? 0.14 : 0.55),
+          Colors.white.withValues(alpha: isDark ? 0.24 : 0.76),
           Colors.transparent,
         ],
-        stops: const [0.0, 0.45],
+        stops: const [0.0, 0.44],
       ).createShader(rect);
 
-    canvas.drawRRect(innerRect, innerPaint);
+    canvas.drawRRect(innerRRect, glintPaint);
   }
 
   @override
-  bool shouldRepaint(covariant _GlassRimPainter old) =>
-      old.borderRadius != borderRadius || old.isDark != isDark;
+  bool shouldRepaint(covariant _LiquidRimPainter old) =>
+      old.borderRadius != borderRadius ||
+      old.isDark != isDark ||
+      (old.highlightAlignX - highlightAlignX).abs() > 0.005;
 }

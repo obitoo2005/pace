@@ -115,6 +115,7 @@ class _LogScreenState extends State<LogScreen> {
                       child: TextField(
                         controller: _searchCtrl,
                         onChanged: (_) => setState(() {}),
+                        textAlignVertical: TextAlignVertical.center,
                         style: t.bodyMedium,
                         decoration: InputDecoration(
                           hintText: 'Search spending...',
@@ -138,6 +139,7 @@ class _LogScreenState extends State<LogScreen> {
                                 )
                               : null,
                           border: InputBorder.none,
+                          isDense: true,
                           contentPadding:
                               const EdgeInsets.symmetric(vertical: 11),
                         ),
@@ -211,7 +213,12 @@ class _LogScreenState extends State<LogScreen> {
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 130),
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  0,
+                  24,
+                  PaceBottomBar.clearanceFor(context) + 18,
+                ),
                 sliver: SliverList.builder(
                   itemCount: groups.length,
                   itemBuilder: (context, gIdx) {

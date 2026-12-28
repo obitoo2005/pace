@@ -36,7 +36,12 @@ class _SummaryScreenState extends State<SummaryScreen> {
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 130),
+          padding: EdgeInsets.fromLTRB(
+            24,
+            20,
+            24,
+            PaceBottomBar.clearanceFor(context) + 18,
+          ),
           children: [
             Text('Summary', style: t.headlineMedium),
             const SizedBox(height: 16),
@@ -210,51 +215,64 @@ class _SummaryScreenState extends State<SummaryScreen> {
         ),
         const SizedBox(height: 16),
 
-        // Two calm side-by-side metric tiles
-        Row(
-          children: [
-            Expanded(
-              child: PaceCard(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('AVG / DAY', style: t.labelSmall),
-                    const SizedBox(height: 8),
-                    Text(
-                      ctrl.formatMoney(ctrl.avgDailySpend),
-                      style: PaceTheme.tabular(
-                        t.titleMedium!.copyWith(fontSize: 19),
+        // Two calm side-by-side metric tiles (equal height)
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: PaceCard(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('AVG / DAY', style: t.labelSmall),
+                      const SizedBox(height: 8),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          ctrl.formatMoney(ctrl.avgDailySpend),
+                          maxLines: 1,
+                          style: PaceTheme.tabular(
+                            t.titleMedium!.copyWith(fontSize: 18),
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: PaceCard(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('TOP CATEGORY', style: t.labelSmall),
-                    const SizedBox(height: 8),
-                    Text(
-                      top != null
-                          ? '${top.key.name.split(' ').first} · ${ctrl.formatMoney(top.value)}'
-                          : '—',
-                      style: PaceTheme.tabular(
-                        t.titleMedium!.copyWith(fontSize: 16),
+              const SizedBox(width: 12),
+              Expanded(
+                child: PaceCard(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('TOP CATEGORY', style: t.labelSmall),
+                      const SizedBox(height: 8),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          top != null
+                              ? '${top.key.name.split(' ').first} · ${ctrl.formatMoney(top.value)}'
+                              : '—',
+                          maxLines: 1,
+                          style: PaceTheme.tabular(
+                            t.titleMedium!.copyWith(fontSize: 16),
+                          ),
+                        ),
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );
@@ -356,15 +374,19 @@ class _SummaryScreenState extends State<SummaryScreen> {
                               ),
                             ),
                             const SizedBox(height: 10),
-                            Text(
-                              label,
-                              style: TextStyle(
-                                fontFamily: PaceTheme.fontFamily,
-                                fontSize: 10.5,
-                                fontWeight: active
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: active ? c.ink : c.muted,
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontFamily: PaceTheme.fontFamily,
+                                  fontSize: 10.5,
+                                  fontWeight: active
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: active ? c.ink : c.muted,
+                                ),
                               ),
                             ),
                           ],

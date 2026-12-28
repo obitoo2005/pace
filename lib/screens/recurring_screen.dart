@@ -101,7 +101,7 @@ class RecurringScreen extends StatelessWidget {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: PaceCard(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                       onTap: () => _openEditor(context, rule),
                       child: Row(
                         children: [
@@ -128,6 +128,8 @@ class RecurringScreen extends StatelessWidget {
                                 Text(
                                   'Day ${rule.dayOfMonth} · ${rule.isIncome ? 'Income' : (cat?.name ?? 'Uncategorized')}',
                                   style: t.bodySmall,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ],
                             ),
@@ -148,8 +150,10 @@ class RecurringScreen extends StatelessWidget {
                               ),
                             ),
                           ),
+                          const SizedBox(width: 4),
                           Transform.scale(
                             scale: 0.82,
+                            alignment: Alignment.centerRight,
                             child: Switch(
                               value: rule.active,
                               activeTrackColor: c.sage,
