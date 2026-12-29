@@ -80,7 +80,7 @@ class PaceInsights {
         caseSensitive: false,
       ).hasMatch(latest.title);
 
-      if ((looksMonthly && similarAmount) || isSubKeyword) {
+      if (looksMonthly && (similarAmount || isSubKeyword)) {
         final hike = latest.amount - prev.amount > 0.05
             ? latest.amount - prev.amount
             : 0.0;

@@ -86,8 +86,8 @@ class SettingsScreen extends StatelessWidget {
                       icon: Icons.track_changes_rounded,
                       title: 'Monthly budget cap',
                       trailing: s.monthlyBudgetOverride != null
-                          ? controller.formatMoney(s.monthlyBudgetOverride!)
-                          : 'Auto (${controller.formatMoney(controller.categoryBudgetSum)})',
+                          ? controller.displayMoney(s.monthlyBudgetOverride!)
+                          : 'Auto (${controller.displayMoney(controller.categoryBudgetSum)})',
                       onTap: () => _editBudgetCap(context),
                     ),
                     Divider(height: 1, indent: 56, color: c.divider),
@@ -601,9 +601,12 @@ class SettingsScreen extends StatelessWidget {
               Center(
                 child: Column(
                   children: [
-                    Text(
-                      'Pace · v1.6.0',
-                      style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                    FutureBuilder<String?>(
+                      future: PacePlatform.appVersion,
+                      builder: (_, version) => Text(
+                        version.hasData ? 'Pace · v${version.data}' : 'Pace',
+                        style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -1056,7 +1059,7 @@ class SettingsScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Leave empty to automatically use the sum of your category limits (${controller.formatMoney(controller.categoryBudgetSum)}).',
+              'Leave empty to automatically use the sum of your category limits (${controller.displayMoney(controller.categoryBudgetSum)}).',
               style: t.bodySmall,
             ),
             const SizedBox(height: 16),
@@ -1212,9 +1215,7 @@ class SettingsScreen extends StatelessWidget {
     final s = controller.settings;
     var enabled = s.travelModeEnabled;
     var selectedCode = s.travelCurrencyCode;
-    final rateCtrl = TextEditingController(
-      text: s.travelExchangeRate.toStringAsFixed(4).replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), ''),
-    );
+    var rateText = s.travelExchangeRate.toString();
 
     final saved = await showDialog<bool>(
       context: context,
@@ -1222,6 +1223,7 @@ class SettingsScreen extends StatelessWidget {
         builder: (ctx, setD) => AlertDialog(
           backgroundColor: c.surface,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          scrollable: true,
           title: Text('Travel mode', style: t.headlineSmall),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1261,8 +1263,9 @@ class SettingsScreen extends StatelessWidget {
                 },
               ),
               const SizedBox(height: 10),
-              TextField(
-                controller: rateCtrl,
+              TextFormField(
+                initialValue: rateText,
+                onChanged: (value) => rateText = value,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(
@@ -1297,7 +1300,7 @@ class SettingsScreen extends StatelessWidget {
     );
 
     if (saved == true) {
-      final rate = double.tryParse(rateCtrl.text.trim()) ?? s.travelExchangeRate;
+      final rate = double.tryParse(rateText.trim()) ?? s.travelExchangeRate;
       await controller.updateSettings(
         s.copyWith(
           travelModeEnabled: enabled,
@@ -1306,14 +1309,13 @@ class SettingsScreen extends StatelessWidget {
         ),
       );
     }
-    rateCtrl.dispose();
   }
 
   Future<String?> _promptPassword(BuildContext context,
       {required String title, required String actionLabel}) async {
     final c = context.pace;
     final t = Theme.of(context).textTheme;
-    final ctrl = TextEditingController();
+    var password = '';
     final res = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1321,7 +1323,7 @@ class SettingsScreen extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         title: Text(title, style: t.headlineSmall),
         content: TextField(
-          controller: ctrl,
+          onChanged: (value) => password = value,
           obscureText: true,
           autofocus: true,
           decoration: InputDecoration(
@@ -1345,13 +1347,12 @@ class SettingsScreen extends StatelessWidget {
               foregroundColor: c.background,
               shape: const StadiumBorder(),
             ),
-            onPressed: () => Navigator.pop(ctx, ctrl.text),
+            onPressed: () => Navigator.pop(ctx, password),
             child: Text(actionLabel),
           ),
         ],
       ),
     );
-    ctrl.dispose();
     return (res != null && res.isNotEmpty) ? res : null;
   }
 
@@ -1580,7 +1581,10 @@ class _SettingsRow extends StatelessWidget {
             ),
             if (trailing.isNotEmpty) ...[
               const SizedBox(width: 12),
-              Flexible(
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width * 0.30,
+                ),
                 child: Text(
                   trailing,
                   style: t.bodySmall,

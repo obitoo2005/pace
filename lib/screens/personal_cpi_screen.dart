@@ -124,7 +124,7 @@ class _PersonalCpiScreenState extends State<PersonalCpiScreen> {
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    '${ctrl.formatMoney(item.firstAmount)} → ${ctrl.formatMoney(item.latestAmount)} · ${item.purchaseCount}×',
+                                    '${ctrl.displayMoney(item.firstAmount)} → ${ctrl.displayMoney(item.latestAmount)} · ${item.purchaseCount}×',
                                     style: PaceTheme.tabular(
                                       t.bodySmall!.copyWith(fontSize: 12),
                                     ),

@@ -102,10 +102,10 @@ class SmartRulesScreen extends StatelessWidget {
                   final isIgnore = rule.action == 'ignore';
                   final titleText = rule.pattern.trim().isNotEmpty
                       ? '"${rule.pattern.trim()}"'
-                      : 'Any payment ≤ ${controller.formatMoney(rule.maxAmount ?? 0)}';
+                      : 'Any payment ≤ ${controller.displayMoney(rule.maxAmount ?? 0)}';
                   final subText = isIgnore
                       ? (rule.maxAmount != null && rule.pattern.trim().isNotEmpty
-                          ? 'Ignore when ≤ ${controller.formatMoney(rule.maxAmount!)}'
+                          ? 'Ignore when ≤ ${controller.displayMoney(rule.maxAmount!)}'
                           : 'Ignore silently')
                       : 'Tag → ${cat?.name ?? 'Uncategorized'}';
 

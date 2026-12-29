@@ -513,7 +513,7 @@ class _PaceBottomBarState extends State<PaceBottomBar> {
           GestureDetector(
             onTapDown: (_) => setState(() => _addPressed = true),
             onTapCancel: () => setState(() => _addPressed = false),
-            onTapUp: (_) {
+            onTap: () {
               setState(() => _addPressed = false);
               HapticFeedback.mediumImpact();
               widget.onAdd();
@@ -546,6 +546,7 @@ class _PaceBottomBarState extends State<PaceBottomBar> {
                 ),
                 child: Icon(
                   Icons.add_rounded,
+                  semanticLabel: 'Add expense. Long press for Quick Add',
                   size: 27,
                   color: c.isDark ? const Color(0xFF000000) : Colors.white,
                 ),
@@ -587,38 +588,41 @@ class PaceSegmentedToggle extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: List.generate(options.length, (i) {
           final active = i == selectedIndex;
-          return GestureDetector(
-            onTap: () {
-              if (i != selectedIndex) HapticFeedback.selectionClick();
-              onChanged(i);
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
-              padding: EdgeInsets.symmetric(
-                horizontal: isCompact ? 10 : 18,
-                vertical: isCompact ? 5 : 8,
-              ),
-              decoration: BoxDecoration(
-                color: active ? c.surface : Colors.transparent,
-                borderRadius: BorderRadius.circular(999),
-                boxShadow: active && !c.isDark
-                    ? [
-                        BoxShadow(
-                          color: c.shadow,
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ]
-                    : null,
-              ),
-              child: Text(
-                options[i],
-                style: TextStyle(
-                  fontFamily: PaceTheme.fontFamily,
-                  fontSize: isCompact ? 11.5 : 13,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                  color: active ? c.ink : c.muted,
+          return Flexible(
+            child: GestureDetector(
+              onTap: () {
+                if (i != selectedIndex) HapticFeedback.selectionClick();
+                onChanged(i);
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                padding: EdgeInsets.symmetric(
+                  horizontal: isCompact ? 10 : 18,
+                  vertical: isCompact ? 5 : 8,
+                ),
+                decoration: BoxDecoration(
+                  color: active ? c.surface : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                  boxShadow: active && !c.isDark
+                      ? [
+                          BoxShadow(
+                            color: c.shadow,
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ]
+                      : null,
+                ),
+                child: Text(
+                  options[i],
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: PaceTheme.fontFamily,
+                    fontSize: isCompact ? 11.5 : 13,
+                    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                    color: active ? c.ink : c.muted,
+                  ),
                 ),
               ),
             ),

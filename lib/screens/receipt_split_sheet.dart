@@ -15,7 +15,10 @@ Future<void> showReceiptSplitSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: Colors.transparent,
+    backgroundColor: context.pace.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
     builder: (_) => _ReceiptSplitSheet(
       controller: controller,
       initialText: initialText,
@@ -106,11 +109,7 @@ class _ReceiptSplitSheetState extends State<_ReceiptSplitSheet> {
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
-      child: Container(
-        decoration: BoxDecoration(
-          color: c.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        ),
+      child: Padding(
         padding: EdgeInsets.fromLTRB(
           24,
           14,

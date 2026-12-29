@@ -46,7 +46,9 @@ class _WrappedSheetState extends State<_WrappedSheet> {
           _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (boundary == null) return;
       final image = await boundary.toImage(pixelRatio: 3.0);
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      final bytes = await image
+          .toByteData(format: ui.ImageByteFormat.png)
+          .whenComplete(image.dispose);
       if (bytes == null) return;
       final dir = await getTemporaryDirectory();
       final slug = widget.stats.periodLabel
@@ -138,10 +140,13 @@ class _WrappedSheetState extends State<_WrappedSheet> {
                           'PACE RECAP',
                           style: t.labelSmall?.copyWith(letterSpacing: 1.2),
                         ),
-                        const Spacer(),
-                        Text(
-                          s.periodLabel.toUpperCase(),
-                          style: t.labelSmall,
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            s.periodLabel.toUpperCase(),
+                            textAlign: TextAlign.end,
+                            style: t.labelSmall,
+                          ),
                         ),
                       ],
                     ),
@@ -153,8 +158,8 @@ class _WrappedSheetState extends State<_WrappedSheet> {
                     const SizedBox(height: 6),
                     Text(
                       underBudget
-                          ? '${ctrl.formatMoney(s.totalSaved)} saved'
-                          : '${ctrl.formatMoney(s.totalSaved.abs())} over',
+                          ? '${ctrl.displayMoney(s.totalSaved)} saved'
+                          : '${ctrl.displayMoney(s.totalSaved.abs())} over',
                       style: PaceTheme.tabular(
                         t.displayLarge!.copyWith(
                           fontSize: 38,
@@ -164,7 +169,7 @@ class _WrappedSheetState extends State<_WrappedSheet> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${ctrl.formatMoney(s.totalSpent)} spent across ${s.entryCount} entries',
+                      '${ctrl.displayMoney(s.totalSpent)} spent across ${s.entryCount} entries',
                       style: t.bodySmall,
                     ),
                     const SizedBox(height: 22),
@@ -191,7 +196,7 @@ class _WrappedSheetState extends State<_WrappedSheet> {
                       _StatBox(
                         label: 'TOP SPOT',
                         value:
-                            '${s.topMerchant} · ${ctrl.formatMoney(s.topMerchantTotal)}',
+                            '${s.topMerchant} · ${ctrl.displayMoney(s.topMerchantTotal)}',
                       ),
                     ],
                     if (s.biggestExpense != null) ...[
@@ -199,7 +204,7 @@ class _WrappedSheetState extends State<_WrappedSheet> {
                       _StatBox(
                         label: 'BIGGEST SPLURGE',
                         value:
-                            '${s.biggestExpense!.title} · ${ctrl.formatMoney(s.biggestExpense!.amount)}',
+                            '${s.biggestExpense!.title} · ${ctrl.displayMoney(s.biggestExpense!.amount)}',
                       ),
                     ],
                     if (s.topCategories.isNotEmpty) ...[
@@ -240,7 +245,7 @@ class _WrappedSheetState extends State<_WrappedSheet> {
                               ),
                               const SizedBox(width: 5),
                               Text(
-                                '${entry.key.name} ${ctrl.formatMoney(entry.value)}',
+                                '${entry.key.name} ${ctrl.displayMoney(entry.value)}',
                                 style: t.bodySmall?.copyWith(fontSize: 11),
                               ),
                             ],

@@ -94,7 +94,7 @@ class _AutoCaptureScreenState extends State<AutoCaptureScreen>
       builder: (context, _) {
         final pending = ctrl.pendingCaptures;
         final filteredApps = _search.trim().isEmpty
-            ? _apps
+            ? _apps.toList()
             : _apps
                 .where((a) =>
                     a.label.toLowerCase().contains(_search.toLowerCase()) ||
@@ -159,7 +159,7 @@ class _AutoCaptureScreenState extends State<AutoCaptureScreen>
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Watches only apps you toggle below. Parsed strictly on your phone — zero servers, zero internet permission.',
+                      'Pace checks notifications from the apps you select and parses payments on this device.',
                       style: t.bodySmall?.copyWith(height: 1.4),
                     ),
                     if (!_listenerEnabled) ...[
@@ -232,7 +232,7 @@ class _AutoCaptureScreenState extends State<AutoCaptureScreen>
                                       ),
                                     ),
                                     Text(
-                                      '${cap.isIncome ? '+' : ''}${ctrl.formatMoney(cap.amount, overrideCurrencyCode: cap.currencyHint)}',
+                                      '${cap.isIncome ? '+' : ''}${ctrl.displayMoney(cap.amount, overrideCurrencyCode: cap.currencyHint)}',
                                       style: PaceTheme.tabular(
                                         t.titleSmall!.copyWith(
                                           color: cap.isIncome ? c.sage : c.ink,

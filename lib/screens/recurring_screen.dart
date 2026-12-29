@@ -57,7 +57,7 @@ class RecurringScreen extends StatelessWidget {
                     Text('MONTHLY COMMITTED', style: t.labelSmall),
                     const SizedBox(height: 6),
                     Text(
-                      controller.formatMoney(activeMonthlyTotal),
+                      controller.displayMoney(activeMonthlyTotal),
                       style: PaceTheme.tabular(
                         t.headlineMedium!.copyWith(color: c.ink),
                       ),
@@ -137,8 +137,8 @@ class RecurringScreen extends StatelessWidget {
                           const SizedBox(width: 8),
                           Text(
                             rule.isIncome
-                                ? '+${controller.formatMoney(rule.amount)}'
-                                : controller.formatMoney(rule.amount),
+                                ? '+${controller.displayMoney(rule.amount)}'
+                                : controller.displayMoney(rule.amount),
                             style: PaceTheme.tabular(
                               TextStyle(
                                 fontFamily: PaceTheme.fontFamily,
@@ -319,11 +319,12 @@ class _RecurringEditorSheetState extends State<_RecurringEditorSheet> {
               const SizedBox(height: 18),
               Row(
                 children: [
-                  Text(
-                    widget.editing != null ? 'Edit recurring' : 'New recurring',
-                    style: t.headlineSmall,
+                  Expanded(
+                    child: Text(
+                      widget.editing != null ? 'Edit recurring' : 'New recurring',
+                      style: t.headlineSmall,
+                    ),
                   ),
-                  const Spacer(),
                   if (widget.editing != null)
                     IconButton(
                       onPressed: () async {

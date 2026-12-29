@@ -22,7 +22,8 @@ class WalletsScreen extends StatelessWidget {
       listenable: controller,
       builder: (context, _) {
         final wallets = controller.wallets;
-        final net = controller.netLiquidCash;
+        final totals = controller.walletTotals;
+        if (totals.isEmpty) totals[controller.currency.code] = 0;
 
         return Scaffold(
           backgroundColor: c.background,
@@ -65,12 +66,22 @@ class WalletsScreen extends StatelessWidget {
                   children: [
                     Text('NET LIQUID CASH', style: t.labelSmall),
                     const SizedBox(height: 6),
-                    Text(
-                      controller.displayMoney(net),
-                      style: PaceTheme.tabular(
-                        t.headlineMedium!.copyWith(fontSize: 32, color: c.ink),
+                    for (final total in totals.entries)
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          controller.displayMoney(
+                            total.value,
+                            overrideCurrencyCode: total.key,
+                          ),
+                          style: PaceTheme.tabular(
+                            t.headlineMedium!.copyWith(
+                              fontSize: 32,
+                              color: c.ink,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
                     const SizedBox(height: 4),
                     Text(
                       wallets.isEmpty
@@ -88,8 +99,11 @@ class WalletsScreen extends StatelessWidget {
                   padding: const EdgeInsets.all(26),
                   child: Column(
                     children: [
-                      Icon(Icons.account_balance_wallet_outlined,
-                          size: 36, color: c.sage),
+                      Icon(
+                        Icons.account_balance_wallet_outlined,
+                        size: 36,
+                        color: c.sage,
+                      ),
                       const SizedBox(height: 10),
                       Text('No wallets yet', style: t.titleSmall),
                       const SizedBox(height: 6),
@@ -142,7 +156,9 @@ class WalletsScreen extends StatelessWidget {
                               children: [
                                 Text(
                                   w.name,
-                                  style: t.titleMedium?.copyWith(fontSize: 15.5),
+                                  style: t.titleMedium?.copyWith(
+                                    fontSize: 15.5,
+                                  ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -221,8 +237,9 @@ class WalletsScreen extends StatelessWidget {
             child: Container(
               decoration: BoxDecoration(
                 color: c.surface,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(28)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
               ),
               padding: EdgeInsets.fromLTRB(
                 24,
@@ -255,8 +272,10 @@ class WalletsScreen extends StatelessWidget {
                         const Spacer(),
                         if (editing != null)
                           IconButton(
-                            icon: Icon(Icons.delete_outline_rounded,
-                                color: c.danger),
+                            icon: Icon(
+                              Icons.delete_outline_rounded,
+                              color: c.danger,
+                            ),
                             onPressed: () async {
                               await controller.deleteWallet(editing.id);
                               if (ctx.mounted) Navigator.pop(ctx);
@@ -373,20 +392,23 @@ class WalletsScreen extends StatelessWidget {
                           HapticFeedback.mediumImpact();
                           await controller.saveWallet(
                             WalletAccount(
-                              id: editing?.id ??
+                              id:
+                                  editing?.id ??
                                   'wal_${DateTime.now().microsecondsSinceEpoch}',
                               name: name,
                               balance: bal,
                               currencyCode: currencyCode,
                               colorKey: colorKey,
-                              sortOrder: editing?.sortOrder ??
+                              sortOrder:
+                                  editing?.sortOrder ??
                                   controller.wallets.length,
                             ),
                           );
                           if (ctx.mounted) Navigator.pop(ctx);
                         },
                         child: Text(
-                            editing != null ? 'Save wallet' : 'Create wallet'),
+                          editing != null ? 'Save wallet' : 'Create wallet',
+                        ),
                       ),
                     ),
                   ],
@@ -406,7 +428,10 @@ class WalletsScreen extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     var fromId = wallets[0].id;
     var toId = wallets[1].id;
-    final amtCtrl = TextEditingController();
+    var amountText = '';
+    var receivedText = '';
+    var saving = false;
+    String? error;
 
     showModalBottomSheet<void>(
       context: context,
@@ -415,14 +440,21 @@ class WalletsScreen extends StatelessWidget {
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
+          final fromCode = wallets
+              .firstWhere((w) => w.id == fromId)
+              .currencyCode;
+          final toCode = wallets.firstWhere((w) => w.id == toId).currencyCode;
+          final convert = fromCode != toCode;
           return Padding(
-            padding:
-                EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(ctx).bottom,
+            ),
             child: Container(
               decoration: BoxDecoration(
                 color: c.surface,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(28)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
               ),
               padding: EdgeInsets.fromLTRB(
                 24,
@@ -430,95 +462,157 @@ class WalletsScreen extends StatelessWidget {
                 24,
                 MediaQuery.paddingOf(ctx).bottom + 20,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Transfer funds', style: t.headlineSmall),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Moves balance between accounts without counting as spending.',
-                    style: t.bodySmall,
-                  ),
-                  const SizedBox(height: 16),
-                  Text('FROM', style: t.labelSmall),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: wallets.map((w) {
-                      return ChoiceChip(
-                        label: Text(w.name),
-                        selected: fromId == w.id,
-                        showCheckmark: false,
-                        selectedColor: c.sageMist,
-                        backgroundColor: c.surfaceSubtle,
-                        side: BorderSide.none,
-                        shape: const StadiumBorder(),
-                        onSelected: (_) => setSheetState(() => fromId = w.id),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 12),
-                  Text('TO', style: t.labelSmall),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: wallets.map((w) {
-                      return ChoiceChip(
-                        label: Text(w.name),
-                        selected: toId == w.id,
-                        showCheckmark: false,
-                        selectedColor: c.sageMist,
-                        backgroundColor: c.surfaceSubtle,
-                        side: BorderSide.none,
-                        shape: const StadiumBorder(),
-                        onSelected: (_) => setSheetState(() => toId = w.id),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: amtCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    style: PaceTheme.tabular(t.bodyLarge!),
-                    decoration: InputDecoration(
-                      labelText: 'Amount (${controller.currency.symbol})',
-                      filled: true,
-                      fillColor: c.surfaceSubtle,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Transfer funds', style: t.headlineSmall),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Moves balance between accounts without counting as spending.',
+                      style: t.bodySmall,
                     ),
-                  ),
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 50,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: c.ink,
-                        foregroundColor: c.background,
-                        shape: const StadiumBorder(),
-                      ),
-                      onPressed: () async {
-                        final amt = double.tryParse(amtCtrl.text.trim()) ?? 0;
-                        if (amt <= 0 || fromId == toId) return;
-                        HapticFeedback.mediumImpact();
-                        await controller.transferBetweenWallets(
-                          fromId: fromId,
-                          toId: toId,
-                          amount: amt,
+                    const SizedBox(height: 16),
+                    Text('FROM', style: t.labelSmall),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: wallets.map((w) {
+                        return ChoiceChip(
+                          label: Text(w.name),
+                          selected: fromId == w.id,
+                          showCheckmark: false,
+                          selectedColor: c.sageMist,
+                          backgroundColor: c.surfaceSubtle,
+                          side: BorderSide.none,
+                          shape: const StadiumBorder(),
+                          onSelected: (_) => setSheetState(() {
+                            fromId = w.id;
+                            receivedText = '';
+                            error = null;
+                          }),
                         );
-                        if (ctx.mounted) Navigator.pop(ctx);
-                      },
-                      child: const Text('Move funds'),
+                      }).toList(),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 12),
+                    Text('TO', style: t.labelSmall),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: wallets.map((w) {
+                        return ChoiceChip(
+                          label: Text(w.name),
+                          selected: toId == w.id,
+                          showCheckmark: false,
+                          selectedColor: c.sageMist,
+                          backgroundColor: c.surfaceSubtle,
+                          side: BorderSide.none,
+                          shape: const StadiumBorder(),
+                          onSelected: (_) => setSheetState(() {
+                            toId = w.id;
+                            receivedText = '';
+                            error = null;
+                          }),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      onChanged: (value) => amountText = value,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      style: PaceTheme.tabular(t.bodyLarge!),
+                      decoration: InputDecoration(
+                        labelText: 'Amount ($fromCode)',
+                        filled: true,
+                        fillColor: c.surfaceSubtle,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                    if (convert) ...[
+                      const SizedBox(height: 10),
+                      TextField(
+                        key: ValueKey((fromId, toId)),
+                        onChanged: (value) => receivedText = value,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'Amount received ($toCode)',
+                        ),
+                      ),
+                    ],
+                    if (error != null)
+                      Text(
+                        error!,
+                        style: t.bodySmall?.copyWith(color: c.danger),
+                      ),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: c.ink,
+                          foregroundColor: c.background,
+                          shape: const StadiumBorder(),
+                        ),
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                final amt =
+                                    double.tryParse(amountText.trim()) ?? 0;
+                                final credit = convert
+                                    ? double.tryParse(receivedText.trim()) ??
+                                          0.0
+                                    : amt;
+                                if (fromId == toId) {
+                                  setSheetState(
+                                    () =>
+                                        error = 'Choose two different wallets.',
+                                  );
+                                  return;
+                                }
+                                if (amt <= 0 ||
+                                    !amt.isFinite ||
+                                    credit <= 0 ||
+                                    !credit.isFinite) {
+                                  setSheetState(
+                                    () => error = 'Enter a positive amount for each wallet.',
+                                  );
+                                  return;
+                                }
+                                setSheetState(() => saving = true);
+                                HapticFeedback.mediumImpact();
+                                try {
+                                  await controller.transferBetweenWallets(
+                                    fromId: fromId,
+                                    toId: toId,
+                                    amount: amt,
+                                    receivedAmount: credit,
+                                  );
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                } catch (_) {
+                                  if (ctx.mounted) {
+                                    setSheetState(() {
+                                      saving = false;
+                                      error = 'Transfer failed. Check your wallets and try again.';
+                                    });
+                                  }
+                                }
+                              },
+                        child: const Text('Move funds'),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           );

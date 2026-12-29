@@ -265,6 +265,10 @@ class PaceTheme {
         onSurface: c.ink,
       ),
       textTheme: baseText,
+      chipTheme: ChipThemeData(
+        labelStyle: baseText.labelLarge?.copyWith(color: c.ink),
+        secondaryLabelStyle: baseText.labelLarge?.copyWith(color: c.ink),
+      ),
       splashFactory: InkRipple.splashFactory,
       highlightColor: Colors.transparent,
       extensions: [c],

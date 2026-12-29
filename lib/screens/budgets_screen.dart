@@ -61,7 +61,7 @@ class BudgetsScreen extends StatelessWidget {
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        '${controller.formatMoney(spentTotal)} / ${controller.formatMoney(budgetTotal)}',
+                        '${controller.displayMoney(spentTotal)} / ${controller.displayMoney(budgetTotal)}',
                         style: PaceTheme.tabular(
                           t.bodySmall!.copyWith(fontSize: 13.5),
                         ),
@@ -128,8 +128,8 @@ class BudgetsScreen extends StatelessWidget {
                             const SizedBox(width: 10),
                             Text(
                               isOver
-                                  ? '${controller.formatMoney(left.abs())} over'
-                                  : '${controller.formatMoney(left)} left',
+                                  ? '${controller.displayMoney(left.abs())} over'
+                                  : '${controller.displayMoney(left)} left',
                               style: PaceTheme.tabular(
                                 TextStyle(
                                   fontFamily: PaceTheme.fontFamily,
@@ -146,8 +146,8 @@ class BudgetsScreen extends StatelessWidget {
                         const SizedBox(height: 3),
                         Text(
                           isNear
-                              ? '${controller.formatMoney(spent)} of ${controller.formatMoney(cat.monthlyLimit)} · Near limit'
-                              : '${controller.formatMoney(spent)} of ${controller.formatMoney(cat.monthlyLimit)}',
+                              ? '${controller.displayMoney(spent)} of ${controller.displayMoney(cat.monthlyLimit)} · Near limit'
+                              : '${controller.displayMoney(spent)} of ${controller.displayMoney(cat.monthlyLimit)}',
                           style: PaceTheme.tabular(
                             t.bodySmall!.copyWith(
                               fontSize: 12,
@@ -192,7 +192,7 @@ class BudgetsScreen extends StatelessWidget {
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
-                          'Recurring · ${controller.formatMoney(recurringTotal)}/mo',
+                          'Recurring · ${controller.displayMoney(recurringTotal)}/mo',
                           maxLines: 1,
                           style: PaceTheme.tabular(
                             t.titleSmall!.copyWith(fontSize: 13),
@@ -366,7 +366,7 @@ class BudgetsScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 10),
                                 Text(
-                                  '${controller.formatMoney(g.savedAmount)} / ${controller.formatMoney(g.targetAmount)}',
+                                  '${controller.displayMoney(g.savedAmount)} / ${controller.displayMoney(g.targetAmount)}',
                                   style: PaceTheme.tabular(
                                     t.bodySmall!.copyWith(
                                       fontWeight: FontWeight.w600,
@@ -395,7 +395,7 @@ class BudgetsScreen extends StatelessWidget {
               const SizedBox(height: 18),
               Center(
                 child: Text(
-                  'Custom monthly cap active (${controller.formatMoney(budgetTotal)}) · Category sum is ${controller.formatMoney(controller.categoryBudgetSum)}',
+                  'Custom monthly cap active (${controller.displayMoney(budgetTotal)}) · Category sum is ${controller.displayMoney(controller.categoryBudgetSum)}',
                   textAlign: TextAlign.center,
                   style: t.bodySmall?.copyWith(fontSize: 12),
                 ),
@@ -582,11 +582,12 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
               const SizedBox(height: 18),
               Row(
                 children: [
-                  Text(
-                    widget.editing != null ? 'Edit category' : 'New category',
-                    style: t.headlineSmall,
+                  Expanded(
+                    child: Text(
+                      widget.editing != null ? 'Edit category' : 'New category',
+                      style: t.headlineSmall,
+                    ),
                   ),
-                  const Spacer(),
                   if (widget.editing != null)
                     IconButton(
                       onPressed: _delete,
@@ -642,6 +643,7 @@ class _CategoryEditorSheetState extends State<_CategoryEditorSheet> {
                 children: CategoryPalette.swatches.map((s) {
                   final active = s.key == _colorKey;
                   return GestureDetector(
+                    key: ValueKey('category-color-${s.key}'),
                     onTap: () {
                       HapticFeedback.selectionClick();
                       setState(() => _colorKey = s.key);

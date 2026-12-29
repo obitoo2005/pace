@@ -126,7 +126,7 @@ class _AutoBudgetSheetState extends State<_AutoBudgetSheet> {
                               Text(r.category.name, style: t.titleSmall),
                               Text(
                                 r.avgMonthlySpend > 0
-                                    ? '90d avg: ${ctrl.formatMoney(r.avgMonthlySpend)}/mo'
+                                    ? '90d avg: ${ctrl.displayMoney(r.avgMonthlySpend)}/mo'
                                     : 'No recent spend',
                                 style: t.bodySmall?.copyWith(fontSize: 11.5),
                               ),
@@ -135,8 +135,8 @@ class _AutoBudgetSheetState extends State<_AutoBudgetSheet> {
                         ),
                         Text(
                           changed
-                              ? '${ctrl.formatMoney(r.currentLimit)} → ${ctrl.formatMoney(r.recommendedLimit)}'
-                              : ctrl.formatMoney(r.currentLimit),
+                              ? '${ctrl.displayMoney(r.currentLimit)} → ${ctrl.displayMoney(r.recommendedLimit)}'
+                              : ctrl.displayMoney(r.currentLimit),
                           style: PaceTheme.tabular(
                             t.bodySmall!.copyWith(
                               fontWeight: FontWeight.w600,
@@ -153,12 +153,14 @@ class _AutoBudgetSheetState extends State<_AutoBudgetSheet> {
             }),
 
             const SizedBox(height: 14),
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              runSpacing: 4,
               children: [
                 Text('Monthly total', style: t.bodySmall),
-                const Spacer(),
                 Text(
-                  '${ctrl.formatMoney(oldTotal)} → ${ctrl.formatMoney(newTotal)}',
+                  '${ctrl.displayMoney(oldTotal)} → ${ctrl.displayMoney(newTotal)}',
                   style: PaceTheme.tabular(
                     t.titleSmall!.copyWith(fontWeight: FontWeight.w700),
                   ),

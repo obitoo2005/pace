@@ -194,7 +194,9 @@ class SplitsScreen extends StatelessWidget {
                             }),
                           ],
                           const SizedBox(height: 10),
-                          Row(
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               OutlinedButton.icon(
                                 style: OutlinedButton.styleFrom(
@@ -216,7 +218,6 @@ class SplitsScreen extends StatelessWidget {
                                 icon: const Icon(Icons.copy_rounded, size: 15),
                                 label: const Text('Copy reminder'),
                               ),
-                              const Spacer(),
                               TextButton(
                                 onPressed: () {
                                   HapticFeedback.mediumImpact();

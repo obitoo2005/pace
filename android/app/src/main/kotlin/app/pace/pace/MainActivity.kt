@@ -81,6 +81,7 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).also { ch ->
             ch.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "getAppVersion" -> result.success(packageManager.getPackageInfo(packageName, 0).versionName)
                     "getSdkInt" -> result.success(Build.VERSION.SDK_INT)
 
                     "getDynamicAccentColor" -> {

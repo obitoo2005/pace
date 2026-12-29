@@ -345,7 +345,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  ctrl.formatMoney(totalSpent),
+                  ctrl.displayMoney(totalSpent),
                   style: PaceTheme.tabular(
                     t.headlineMedium!.copyWith(fontSize: 30, color: c.ink),
                   ),
@@ -353,7 +353,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                 const SizedBox(height: 6),
                 Text(
                   activeMonths > 0
-                      ? 'Spent in $year · ${ctrl.formatMoney(avgMonthly)} / month avg'
+                      ? 'Spent in $year · ${ctrl.displayMoney(avgMonthly)} / month avg'
                       : 'No expenses logged in $year',
                   style: t.bodyMedium?.copyWith(
                     color: c.sage,
@@ -465,7 +465,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                               child: Text(cat.name, style: t.bodyMedium),
                             ),
                             Text(
-                              ctrl.formatMoney(val),
+                              ctrl.displayMoney(val),
                               style: PaceTheme.tabular(
                                 t.titleSmall!.copyWith(fontSize: 13.5),
                               ),
@@ -515,9 +515,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
             ? DateTime(ctrl.now.year, ctrl.now.month, ctrl.now.day)
             : firstDay);
     final dayItems = ctrl.transactionsForDay(activeDay);
-    final daySpent = dayItems
-        .where((tx) => !tx.isIncome)
-        .fold<double>(0.0, (s, tx) => s + tx.amount);
+    final daySpent = dailyTotals[activeDay.day] ?? 0.0;
 
     const weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -691,7 +689,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
               ),
               const Spacer(),
               Text(
-                ctrl.formatMoney(daySpent),
+                ctrl.displayMoney(daySpent),
                 style: PaceTheme.tabular(
                   t.labelSmall!.copyWith(color: c.ink),
                 ),
@@ -756,8 +754,8 @@ class _SummaryScreenState extends State<SummaryScreen> {
                             const SizedBox(width: 10),
                             Text(
                               item.isIncome
-                                  ? '+${ctrl.formatMoney(item.amount)}'
-                                  : ctrl.formatMoney(item.amount),
+                                  ? '+${ctrl.displayMoney(item.amount)}'
+                                  : ctrl.displayMoney(item.amount),
                               style: PaceTheme.tabular(
                                 TextStyle(
                                   fontFamily: PaceTheme.fontFamily,
@@ -911,13 +909,14 @@ class _PaceCurveCardState extends State<_PaceCurveCard> {
           },
         ),
         const SizedBox(height: 6),
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 8,
           children: [
             Text(
               DateFormat('MMM d').format(active.date),
               style: t.bodySmall?.copyWith(fontSize: 11.5),
             ),
-            const Spacer(),
             Text(
               ahead
                   ? '${ctrl.displayMoney(delta)} under pace'
@@ -976,7 +975,7 @@ class _MoneyFlowSankeyCard extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           SizedBox(
-            height: math.max(128.0, flow.targets.length * 30.0),
+            height: math.max(128.0, flow.targets.length * 40.0),
             child: Row(
               children: [
                 // Left source node label
@@ -1025,39 +1024,37 @@ class _MoneyFlowSankeyCard extends StatelessWidget {
                     children: flow.targets.map((target) {
                       final color = CategoryPalette.byKey(target.colorKey)
                           .accent(c.isDark);
-                      return Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: color,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 5),
-                          Flexible(
-                            child: Text(
-                              target.label,
-                              style: t.bodySmall?.copyWith(fontSize: 11),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            controller.displayMoney(target.amount),
-                            style: PaceTheme.tabular(
-                              TextStyle(
-                                fontFamily: PaceTheme.fontFamily,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: c.ink,
+                      return Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.circle, color: color, size: 6),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    target.label,
+                                    style: t.bodySmall?.copyWith(fontSize: 11),
+                                  ),
+                                ],
                               ),
-                            ),
+                              Text(
+                                controller.displayMoney(target.amount),
+                                style: PaceTheme.tabular(
+                                  t.bodySmall!.copyWith(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: c.ink,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       );
                     }).toList(),
                   ),

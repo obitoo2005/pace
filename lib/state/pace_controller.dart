@@ -228,7 +228,7 @@ class PaceController extends ChangeNotifier {
       imported++;
     }
     final pending = await PacePlatform.getPendingCaptures();
-    _pendingCaptures = pending;
+    _pendingCaptures = List.of(pending);
     if (imported > 0) {
       _sortData();
       _syncWidget();
@@ -1078,8 +1078,16 @@ class PaceController extends ChangeNotifier {
 
   // ---- v1.5 Wallets & Net Liquid Cash ----
 
-  double get netLiquidCash =>
-      _wallets.fold(0.0, (sum, w) => sum + w.balance);
+  Map<String, double> get walletTotals {
+    final totals = <String, double>{};
+    for (final wallet in _wallets) {
+      totals.update(wallet.currencyCode, (value) => value + wallet.balance,
+          ifAbsent: () => wallet.balance);
+    }
+    return totals;
+  }
+
+  double get netLiquidCash => walletTotals[_settings.currencyCode] ?? 0;
 
   Future<void> saveWallet(WalletAccount wallet) async {
     final idx = _wallets.indexWhere((w) => w.id == wallet.id);
@@ -1105,22 +1113,28 @@ class PaceController extends ChangeNotifier {
     required String fromId,
     required String toId,
     required double amount,
+    double? receivedAmount,
   }) async {
-    if (fromId == toId || amount <= 0) return;
+    if (fromId == toId || !amount.isFinite || amount <= 0) return;
     final fromIdx = _wallets.indexWhere((w) => w.id == fromId);
     final toIdx = _wallets.indexWhere((w) => w.id == toId);
     if (fromIdx < 0 || toIdx < 0) return;
+    final credit = _wallets[fromIdx].currencyCode == _wallets[toIdx].currencyCode
+        ? amount
+        : receivedAmount;
+    if (credit == null || !credit.isFinite || credit <= 0) return;
     final from = _wallets[fromIdx].copyWith(
       balance: _wallets[fromIdx].balance - amount,
     );
     final to = _wallets[toIdx].copyWith(
-      balance: _wallets[toIdx].balance + amount,
+      balance: _wallets[toIdx].balance + credit,
     );
+    final ledger = activeProfile.id;
+    await _repo.saveTransfer(from, to);
+    if (ledger != activeProfile.id) return;
     _wallets[fromIdx] = from;
     _wallets[toIdx] = to;
     notifyListeners();
-    await _repo.upsertWallet(from);
-    await _repo.upsertWallet(to);
     _scheduleAutoBackup();
   }
 
@@ -1381,7 +1395,7 @@ class PaceController extends ChangeNotifier {
     _scheduleAutoBackup();
   }
 
-  Future<void> deleteTransaction(String id) async {
+  Future<void> deleteTransaction(String id, {bool keepReceipt = false}) async {
     String? receiptToDelete;
     for (final t in _transactions) {
       if (t.id == id) {
@@ -1392,12 +1406,16 @@ class PaceController extends ChangeNotifier {
     _transactions.removeWhere((t) => t.id == id);
     notifyListeners();
     await _repo.deleteTransaction(id);
-    if (receiptToDelete != null) {
-      // Keep the file out of the way only if no other tx references it.
-      unawaited(PaceLocalFiles.deleteReceiptIfExists(receiptToDelete));
-    }
+    if (!keepReceipt) await removeUnusedReceipt(receiptToDelete);
     _syncWidget();
     _scheduleAutoBackup();
+  }
+
+  Future<void> removeUnusedReceipt(String? path) async {
+    if (path == null || _transactions.any((tx) => tx.receiptPath == path)) {
+      return;
+    }
+    await PaceLocalFiles.deleteReceiptIfExists(path);
   }
 
   Future<void> restoreTransaction(TransactionItem item) async {
@@ -1797,7 +1815,7 @@ class PaceController extends ChangeNotifier {
           id: cat.id.hashCode.abs() % 5000 + 2000,
           title: '${cat.name} over budget',
           body:
-              'You are ${formatMoney(over)} over your ${formatMoney(cat.monthlyLimit)} limit.',
+              'You are ${displayMoney(over)} over your ${displayMoney(cat.monthlyLimit)} limit.',
         );
       }
     } else if (pct >= 0.85) {
@@ -1807,7 +1825,7 @@ class PaceController extends ChangeNotifier {
         PacePlatform.showBudgetAlert(
           id: cat.id.hashCode.abs() % 5000 + 1000,
           title: '${cat.name} at ${(pct * 100).round()}%',
-          body: '${formatMoney(left)} left in ${cat.name} this cycle.',
+          body: '${displayMoney(left)} left in ${cat.name} this cycle.',
         );
       }
     }
@@ -1885,35 +1903,35 @@ class PaceController extends ChangeNotifier {
 
     PacePlatform.updateWidget(
       monthLabel: DateFormat('MMMM').format(anchor),
-      remainingText: formatMoney(remaining.abs()),
+      remainingText: displayMoney(remaining.abs()),
       subtitleText: isOver ? 'over this month' : 'left this month',
       dailyText: isOver
           ? '$daysLeft days left'
-          : '${formatMoney(daily)} / day · $daysLeft days left',
+          : '${displayMoney(daily)} / day · $daysLeft days left',
       progressPercent: pct,
       isOver: isOver,
       preset1Title: p1?.title,
       preset1Amount: p1?.amount,
       preset1CatId: p1?.categoryId,
       preset1Display: p1 != null
-          ? '${p1.title.split(' ').first} ${formatMoney(p1.amount)}'
+          ? '${p1.title.split(' ').first} ${displayMoney(p1.amount)}'
           : null,
       preset2Title: p2?.title,
       preset2Amount: p2?.amount,
       preset2CatId: p2?.categoryId,
       preset2Display: p2 != null
-          ? '${p2.title.split(' ').first} ${formatMoney(p2.amount)}'
+          ? '${p2.title.split(' ').first} ${displayMoney(p2.amount)}'
           : null,
       sparklineCsv: sparkPoints.join(','),
     );
 
     if (_settings.livePulseEnabled) {
       final pulseTitle = isOver
-          ? '${formatMoney(remaining.abs())} over budget'
-          : '${formatMoney(daily)} left today';
+          ? '${displayMoney(remaining.abs())} over budget'
+          : '${displayMoney(daily)} left today';
       final pulseSubtitle = isOver
-          ? '${formatMoney(spent)} of ${formatMoney(budget)} spent · $daysLeft ${daysLeft == 1 ? 'day' : 'days'} left'
-          : '${formatMoney(remaining)} left this month · $daysLeft ${daysLeft == 1 ? 'day' : 'days'} left';
+          ? '${displayMoney(spent)} of ${displayMoney(budget)} spent · $daysLeft ${daysLeft == 1 ? 'day' : 'days'} left'
+          : '${displayMoney(remaining)} left this month · $daysLeft ${daysLeft == 1 ? 'day' : 'days'} left';
       PacePlatform.updateLivePulse(
         title: pulseTitle,
         subtitle: pulseSubtitle,

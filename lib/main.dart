@@ -227,7 +227,7 @@ class _PaceShellState extends State<PaceShell> {
       case 'scan_receipt':
         if (!_sheetOpen) {
           setState(() => _tab = 0);
-          _openAddExpense();
+          _openAddExpense(autoScanReceipt: true);
         }
       case 'nfc_log':
         if (action.payload != null) {
@@ -242,7 +242,7 @@ class _PaceShellState extends State<PaceShell> {
     final title = (uri.queryParameters['title'] ?? 'NFC Expense').trim();
     final amount = double.tryParse(uri.queryParameters['amount'] ?? '') ?? 0;
     final catId = uri.queryParameters['cat'];
-    if (amount <= 0) return;
+    if (!amount.isFinite || amount <= 0) return;
 
     final tx = TransactionItem(
       id: 'nfc_${DateTime.now().microsecondsSinceEpoch}',
@@ -264,7 +264,7 @@ class _PaceShellState extends State<PaceShell> {
       ..showSnackBar(
         SnackBar(
           content: Text(
-            'Logged ${widget.controller.formatMoney(amount)} · ${tx.title}',
+            'Logged ${widget.controller.displayMoney(amount)} · ${tx.title}',
           ),
           action: SnackBarAction(
             label: 'Undo',
@@ -274,12 +274,16 @@ class _PaceShellState extends State<PaceShell> {
       );
   }
 
-  Future<void> _openAddExpense({String? initialReceiptPath}) async {
+  Future<void> _openAddExpense({
+    String? initialReceiptPath,
+    bool autoScanReceipt = false,
+  }) async {
     _sheetOpen = true;
     await showAddExpenseSheet(
       context,
       controller: widget.controller,
       initialReceiptPath: initialReceiptPath,
+      autoScanReceipt: autoScanReceipt,
     );
     _sheetOpen = false;
   }
@@ -319,6 +323,11 @@ class _PaceShellState extends State<PaceShell> {
     final c = context.pace;
     final screens = [
       HomeScreen(
+        key: ValueKey((
+          widget.controller.selectedMonth,
+          widget.controller.settings.activeProfileId,
+          widget.controller.settings.monthStartDay,
+        )),
         controller: widget.controller,
         onOpenSettings: _openSettings,
         onOpenBudgets: () => setState(() => _tab = 1),

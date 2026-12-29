@@ -60,6 +60,13 @@ class _LogScreenState extends State<LogScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) => _buildLog(context),
+    );
+  }
+
+  Widget _buildLog(BuildContext context) {
     final c = context.pace;
     final t = Theme.of(context).textTheme;
     final groups = widget.controller.groupedLog(
@@ -76,6 +83,11 @@ class _LogScreenState extends State<LogScreen> {
     final filteredIncome = filteredItems
         .where((i) => i.isIncome)
         .fold(0.0, (s, i) => s + i.amount);
+    final pendingTotal = filteredItems.fold<double>(
+      0,
+      (sum, item) => sum +
+          (item.splits.isEmpty ? item.amount : item.unsettledSplitTotal),
+    );
     final hasActiveFilter = _searchCtrl.text.trim().isNotEmpty ||
         _selectedCategoryId != null ||
         _entryFilter != 'all' ||
@@ -293,17 +305,20 @@ class _LogScreenState extends State<LogScreen> {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(26, 14, 26, 0),
-                  child: Row(
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 8,
                     children: [
                       Text(
                         '${filteredItems.length} ${filteredItems.length == 1 ? 'entry' : 'entries'}',
                         style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600),
                       ),
-                      const Spacer(),
                       Text(
                         _entryFilter == 'income'
-                            ? '+${widget.controller.formatMoney(filteredIncome)}'
-                            : '${widget.controller.formatMoney(filteredSpent)} spent',
+                            ? '+${widget.controller.displayMoney(filteredIncome)}'
+                            : _entryFilter == 'pending'
+                                ? '${widget.controller.displayMoney(pendingTotal)} pending'
+                                : '${widget.controller.displayMoney(filteredSpent)} spent',
                         style: PaceTheme.tabular(
                           t.bodySmall!.copyWith(
                             color: _entryFilter == 'income' ? c.sage : c.ink,
@@ -334,8 +349,7 @@ class _LogScreenState extends State<LogScreen> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          _searchCtrl.text.isNotEmpty ||
-                                  _selectedCategoryId != null
+                          hasActiveFilter
                               ? 'No matching entries'
                               : 'Nothing logged this month',
                           style: t.bodyMedium?.copyWith(color: c.muted),
@@ -370,7 +384,7 @@ class _LogScreenState extends State<LogScreen> {
                                 const Spacer(),
                                 Text(
                                   widget.controller
-                                      .formatMoney(group.totalSpent),
+                                      .displayMoney(group.totalSpent),
                                   style: PaceTheme.tabular(t.labelSmall!),
                                 ),
                               ],
@@ -407,8 +421,12 @@ class _LogScreenState extends State<LogScreen> {
                                       ),
                                       onDismissed: (_) {
                                         HapticFeedback.mediumImpact();
-                                        widget.controller
-                                            .deleteTransaction(item.id);
+                                        final controller = widget.controller;
+                                        final profile = controller.activeProfile.id;
+                                        controller.deleteTransaction(
+                                          item.id,
+                                          keepReceipt: true,
+                                        );
                                         ScaffoldMessenger.of(context)
                                             .clearSnackBars();
                                         ScaffoldMessenger.of(context)
@@ -418,11 +436,19 @@ class _LogScreenState extends State<LogScreen> {
                                                 Text('Removed "${item.title}"'),
                                             action: SnackBarAction(
                                               label: 'Undo',
-                                              onPressed: () => widget.controller
-                                                  .restoreTransaction(item),
+                                              onPressed: () {
+                                                if (controller.activeProfile.id == profile) {
+                                                  controller.restoreTransaction(item);
+                                                }
+                                              },
                                             ),
                                           ),
-                                        );
+                                        ).closed.then((reason) {
+                                          if (reason != SnackBarClosedReason.action &&
+                                              controller.activeProfile.id == profile) {
+                                            controller.removeUnusedReceipt(item.receiptPath);
+                                          }
+                                        });
                                       },
                                       child: InkWell(
                                         onTap: () => showAddExpenseSheet(
@@ -444,22 +470,20 @@ class _LogScreenState extends State<LogScreen> {
                                               ),
                                               const SizedBox(width: 13),
                                               Expanded(
-                                                child: Row(
+                                                child: Wrap(
+                                                  spacing: 6,
+                                                  runSpacing: 4,
+                                                  crossAxisAlignment: WrapCrossAlignment.center,
                                                   children: [
-                                                    Flexible(
-                                                      child: Text(
-                                                        item.title,
-                                                        style: t.bodyLarge
-                                                            ?.copyWith(
-                                                          fontSize: 14.5,
-                                                        ),
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
+                                                    Text(
+                                                      item.title,
+                                                      style: t.bodyLarge?.copyWith(
+                                                        fontSize: 14.5,
                                                       ),
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
                                                     ),
                                                     if (item.isReimbursable) ...[
-                                                      const SizedBox(width: 6),
                                                       Container(
                                                         padding:
                                                             const EdgeInsets
@@ -494,7 +518,6 @@ class _LogScreenState extends State<LogScreen> {
                                                             null &&
                                                         item.receiptPath!
                                                             .isNotEmpty) ...[
-                                                      const SizedBox(width: 6),
                                                       Icon(
                                                         Icons.receipt_outlined,
                                                         size: 13.5,

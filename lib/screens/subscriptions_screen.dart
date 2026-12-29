@@ -176,7 +176,7 @@ class SubscriptionsScreen extends StatelessWidget {
                                 if (sub.priceHikeDelta > 0.05)
                                   _StatusPill(
                                     label:
-                                        'Price hike +${controller.formatMoney(sub.priceHikeDelta)}',
+                                        'Price hike +${controller.displayMoney(sub.priceHikeDelta)}',
                                     bg: c.dangerMist,
                                     fg: c.danger,
                                   ),

@@ -214,7 +214,7 @@ class _ShouldIBuySheetState extends State<_ShouldIBuySheet> {
                         size: 14, color: c.muted),
                     label: Text(
                       ctrl.settings.hourlyRate != null
-                          ? '${ctrl.formatMoney(ctrl.settings.hourlyRate!)}/hr'
+                          ? '${ctrl.displayMoney(ctrl.settings.hourlyRate!)}/hr'
                           : 'Set rate',
                       style: t.bodySmall?.copyWith(
                         fontSize: 11.5,
@@ -322,7 +322,7 @@ class _ShouldIBuySheetState extends State<_ShouldIBuySheet> {
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              '${ctrl.formatMoney(sim.dailyBefore)} → ${ctrl.formatMoney(sim.dailyAfter)} / day',
+                              '${ctrl.displayMoney(sim.dailyBefore)} → ${ctrl.displayMoney(sim.dailyAfter)} / day',
                               style: PaceTheme.tabular(
                                 t.titleMedium!.copyWith(
                                   color: hurts ? c.danger : c.ink,
@@ -363,8 +363,8 @@ class _ShouldIBuySheetState extends State<_ShouldIBuySheet> {
                             alignment: Alignment.centerLeft,
                             child: Text(
                               sim.monthEndAfter >= 0
-                                  ? '+${ctrl.formatMoney(sim.monthEndAfter)}'
-                                  : '-${ctrl.formatMoney(sim.monthEndAfter.abs())}',
+                                  ? '+${ctrl.displayMoney(sim.monthEndAfter)}'
+                                  : '-${ctrl.displayMoney(sim.monthEndAfter.abs())}',
                               style: PaceTheme.tabular(
                                 t.titleMedium!.copyWith(
                                   color: sim.monthEndAfter >= 0

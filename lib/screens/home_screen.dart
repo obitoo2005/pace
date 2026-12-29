@@ -56,7 +56,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final maxSliderDay = controller.isCurrentMonth
         ? controller.now.difference(bounds.start).inDays.clamp(0, totalDays - 1) + 1
         : totalDays;
-    final activeReplayDay = _replayDay?.clamp(1, math.max(1, maxSliderDay)).toInt();
+    final canReplay = maxSliderDay > 1 && controller.monthSpent > 0.01;
+    final activeReplayDay =
+        canReplay ? _replayDay?.clamp(1, maxSliderDay).toInt() : null;
     final replayCutoff = activeReplayDay != null
         ? DateTime(bounds.start.year, bounds.start.month, bounds.start.day)
             .add(Duration(days: activeReplayDay - 1))
@@ -70,7 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final isOver = remaining < -0.004;
     final progress = replaySnap?.progress ?? controller.monthProgress;
     final idealProgress = totalDays > 0
-        ? (maxSliderDay / totalDays).clamp(0.0, 1.0)
+        ? ((activeReplayDay ?? maxSliderDay) / totalDays).clamp(0.0, 1.0)
         : 0.5;
 
     final daysLeft = controller.daysLeftInSelectedMonth;
@@ -302,7 +304,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       isOver: isOver,
                     ),
                     const SizedBox(height: 6),
-                    Row(
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 8,
                       children: [
                         Text(
                           '${controller.displayMoney(displayedSpent)} spent',
@@ -310,7 +314,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             t.bodySmall!.copyWith(fontSize: 12),
                           ),
                         ),
-                        const Spacer(),
                         Text(
                           isOver
                               ? '${controller.displayMoney(remaining.abs())} over'
@@ -326,7 +329,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
 
                     // Whisper-quiet Time-Machine day scrubber
-                    if (totalDays > 1 && controller.monthSpent > 0.01) ...[
+                    if (canReplay) ...[
                       const SizedBox(height: 8),
                       Row(
                         children: [
@@ -465,7 +468,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             _ContextMiniPill(
                               icon: Icons.location_on_outlined,
                               label:
-                                  '${nearbyPlace.name} ${controller.formatMoney(nearbyPlace.defaultAmount)}',
+                                  '${nearbyPlace.name} ${controller.displayMoney(nearbyPlace.defaultAmount)}',
                               color: c.sage,
                               bg: c.sageMist,
                               onTap: () async {
@@ -507,7 +510,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     // Borderless TODAY / RECENT Timeline directly on canvas
                     Row(
                       children: [
-                        Text('TODAY', style: t.labelSmall),
+                        Text(
+                          recent.isNotEmpty &&
+                                  recent.every((item) => DateUtils.isSameDay(
+                                      item.date, controller.now))
+                              ? 'TODAY'
+                              : 'RECENT',
+                          style: t.labelSmall,
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Align(
@@ -560,7 +570,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 28),
                         child: Center(
                           child: Text(
-                            'Tap + to log your first expense',
+                            activeReplayDay != null
+                                ? 'No entries by this day'
+                                : 'Tap + to log your first expense',
                             style: t.bodySmall,
                           ),
                         ),

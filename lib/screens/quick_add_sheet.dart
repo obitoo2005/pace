@@ -101,7 +101,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
       createdAt: DateTime.now(),
     );
     await widget.controller.saveTransaction(tx);
-    widget.controller.setMonth(DateTime(p.date.year, p.date.month, 1));
+    widget.controller.setMonth(widget.controller.periodAnchorFor(p.date));
     if (mounted) Navigator.pop(context);
   }
 
@@ -143,10 +143,9 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
             const SizedBox(height: 16),
             Row(
               children: [
-                Text('Quick add', style: t.titleLarge),
-                const Spacer(),
+                Expanded(child: Text('Quick add', style: t.titleLarge)),
                 Text(
-                  '0ms offline',
+                  'Offline',
                   style: t.bodySmall?.copyWith(fontSize: 11, color: c.sage),
                 ),
               ],

@@ -85,7 +85,8 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
     final s = widget.controller.settings;
     _isIncome = e?.isIncome ?? false;
     _useTravelCurrency = e != null
-        ? (e.originalCurrency != null &&
+        ? (s.travelModeEnabled &&
+            e.originalCurrency == s.travelCurrencyCode &&
             e.originalAmount != null &&
             e.originalCurrency != s.currencyCode)
         : s.travelModeEnabled;
@@ -234,6 +235,33 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
     return DateFormat('MMM d').format(d);
   }
 
+  bool get _usingTravel {
+    final s = widget.controller.settings;
+    return _useTravelCurrency &&
+        s.travelModeEnabled &&
+        s.travelCurrencyCode != s.currencyCode;
+  }
+
+  // Editing a note or splitting a past purchase must retain its original rate.
+  bool get _keepConversion {
+    final item = widget.editing;
+    if (item == null || item.originalCurrency == null || item.originalAmount == null) {
+      return false;
+    }
+    if (_usingTravel && item.originalCurrency != widget.controller.settings.travelCurrencyCode) {
+      return false;
+    }
+    final initial = _usingTravel ? item.originalAmount! : item.amount;
+    return _parsedAmount == double.parse(initial.toStringAsFixed(2));
+  }
+
+  double get _homeAmount {
+    if (_keepConversion) return widget.editing!.amount;
+    return _usingTravel
+        ? _parsedAmount * widget.controller.settings.travelExchangeRate
+        : _parsedAmount;
+  }
+
   Future<void> _save() async {
     final enteredAmt = _parsedAmount;
     if (enteredAmt <= 0) {
@@ -242,11 +270,10 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
     }
     HapticFeedback.mediumImpact();
     final s = widget.controller.settings;
-    final usingTravel = _useTravelCurrency &&
-        s.travelModeEnabled &&
-        s.travelCurrencyCode != s.currencyCode;
-    final homeAmt =
-        usingTravel ? enteredAmt * s.travelExchangeRate : enteredAmt;
+    final editing = widget.editing;
+    final usingTravel = _usingTravel;
+    final keepConversion = _keepConversion;
+    final homeAmt = _homeAmount;
 
     final note = _noteCtrl.text.trim();
     final fallbackTitle = _isIncome
@@ -265,13 +292,18 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
       receiptPath: _receiptPath,
       isReimbursable: _isIncome ? false : (_isReimbursable || _splits.any((sp) => !sp.settled)),
       splits: _isIncome ? const [] : _splits,
-      originalCurrency: usingTravel ? s.travelCurrencyCode : null,
-      originalAmount: usingTravel ? enteredAmt : null,
+      walletId: editing?.walletId,
+      originalCurrency: keepConversion
+          ? editing!.originalCurrency
+          : usingTravel ? s.travelCurrencyCode : null,
+      originalAmount: keepConversion
+          ? editing!.originalAmount
+          : usingTravel ? enteredAmt : null,
       createdAt: widget.editing?.createdAt ?? DateTime.now(),
     );
     await widget.controller.saveTransaction(item);
     if (widget.editing == null) {
-      widget.controller.setMonth(DateTime(_date.year, _date.month, 1));
+      widget.controller.setMonth(widget.controller.periodAnchorFor(_date));
     }
     if (mounted) Navigator.pop(context);
   }
@@ -387,16 +419,14 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
   }
 
   Future<void> _editSplits() async {
-    final total = _parsedAmount;
+    final total = _homeAmount;
     if (total <= 0) {
       setState(() => _isReimbursable = !_isReimbursable);
       return;
     }
     final c = context.pace;
     final t = Theme.of(context).textTheme;
-    final namesCtrl = TextEditingController(
-      text: _splits.map((s) => s.name).join(', '),
-    );
+    var names = _splits.map((s) => s.name).join(', ');
     var peopleCount = _splits.isNotEmpty ? _splits.length + 1 : 2;
     var mode = _splits.isNotEmpty ? 1 : 0; // 0 = just pending, 1 = split evenly
 
@@ -406,6 +436,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
         builder: (ctx, setD) => AlertDialog(
           backgroundColor: c.surface,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          scrollable: true,
           title: Text('Pending / Split', style: t.headlineSmall),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -454,8 +485,9 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                TextField(
-                  controller: namesCtrl,
+                TextFormField(
+                  initialValue: names,
+                  onChanged: (value) => names = value,
                   decoration: InputDecoration(
                     labelText: 'Names (optional, comma-separated)',
                     hintText: 'Sam, Maya',
@@ -500,7 +532,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
         _splits = [];
       });
     } else if (result == 'split') {
-      final rawNames = namesCtrl.text
+      final rawNames = names
           .split(',')
           .map((n) => n.trim())
           .where((n) => n.isNotEmpty)
@@ -516,7 +548,6 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
         _splits = nextSplits;
       });
     }
-    namesCtrl.dispose();
   }
 
   void _previewReceipt() {
@@ -572,6 +603,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
     HapticFeedback.selectionClick();
     setState(() {
       _isIncome = false;
+      _useTravelCurrency = false;
       _rawAmount = preset.amount == preset.amount.roundToDouble()
           ? preset.amount.toStringAsFixed(0)
           : preset.amount.toStringAsFixed(2);
@@ -725,7 +757,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
-                          '${p.title} · ${widget.controller.formatMoney(p.amount)}',
+                          '${p.title} · ${widget.controller.displayMoney(p.amount)}',
                           style: PaceTheme.tabular(
                             TextStyle(
                               fontFamily: PaceTheme.fontFamily,
@@ -820,7 +852,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                           ),
                           child: Text(
                             _useTravelCurrency
-                                ? '${s.travelCurrencyCode} → ${widget.controller.formatMoney(_parsedAmount * s.travelExchangeRate)}'
+                                ? '${s.travelCurrencyCode} → ${widget.controller.formatMoney(_homeAmount)}'
                                 : 'Tap to log in ${s.travelCurrencyCode}',
                             style: t.bodySmall?.copyWith(
                               fontSize: 11,
@@ -903,7 +935,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                         Expanded(
                           child: TextField(
                             controller: _noteCtrl,
-                            autofocus: false,
+                            autofocus: widget.editing == null,
                             textCapitalization: TextCapitalization.sentences,
                             textInputAction: TextInputAction.done,
                             style: t.bodyMedium,
@@ -916,9 +948,14 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                               contentPadding:
                                   const EdgeInsets.symmetric(vertical: 8),
                             ),
-                            onSubmitted: (_) => setState(() => _showNoteField =
-                                _noteCtrl.text.trim().isNotEmpty),
+                            onSubmitted: (_) =>
+                                setState(() => _showNoteField = false),
                           ),
+                        ),
+                        IconButton(
+                          tooltip: 'Done editing note',
+                          onPressed: () => setState(() => _showNoteField = false),
+                          icon: Icon(Icons.check_rounded, color: c.sage),
                         ),
                         if (_scanningOcr)
                           const Padding(
@@ -950,7 +987,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                           GestureDetector(
                             onTap: () => setState(() => _showNoteField = true),
                             child: Text(
-                              'Add a note',
+                              _noteCtrl.text.trim().isEmpty ? 'Add a note' : 'Edit note',
                               style: t.bodyMedium?.copyWith(
                                 color: c.muted,
                                 fontWeight: FontWeight.w500,

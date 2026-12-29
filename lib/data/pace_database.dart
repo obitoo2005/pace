@@ -33,6 +33,7 @@ abstract class PaceRepository {
 
   Future<List<WalletAccount>> loadWallets();
   Future<void> upsertWallet(WalletAccount wallet);
+  Future<void> saveTransfer(WalletAccount from, WalletAccount to);
   Future<void> deleteWallet(String id);
   Future<void> replaceAllWallets(List<WalletAccount> wallets);
 
@@ -576,6 +577,22 @@ class SqflitePaceRepository implements PaceRepository {
   }
 
   @override
+  Future<void> saveTransfer(WalletAccount from, WalletAccount to) async {
+    final db = await _getDb();
+    await db.transaction((txn) async {
+      for (final wallet in [from, to]) {
+        final rows = await txn.update(
+          'wallets',
+          {'balance': wallet.balance},
+          where: 'id = ?',
+          whereArgs: [wallet.id],
+        );
+        if (rows != 1) throw StateError('Wallet unavailable');
+      }
+    });
+  }
+
+  @override
   Future<void> deleteWallet(String id) async {
     final db = await _getDb();
     await db.delete('wallets', where: 'id = ?', whereArgs: [id]);
@@ -938,6 +955,12 @@ class MemoryPaceRepository implements PaceRepository {
     } else {
       _wallets.add(wallet);
     }
+  }
+
+  @override
+  Future<void> saveTransfer(WalletAccount from, WalletAccount to) async {
+    await upsertWallet(from);
+    await upsertWallet(to);
   }
 
   @override
@@ -1354,8 +1377,8 @@ class PaceExportHelper {
   }
 }
 
-List<BudgetCategory> defaultPaceCategories() => const [
-      BudgetCategory(
+List<BudgetCategory> defaultPaceCategories() => [
+      const BudgetCategory(
         id: 'cat_bills',
         name: 'Bills & Rent',
         iconKey: 'bills',
@@ -1363,7 +1386,7 @@ List<BudgetCategory> defaultPaceCategories() => const [
         monthlyLimit: 900,
         sortOrder: 0,
       ),
-      BudgetCategory(
+      const BudgetCategory(
         id: 'cat_groceries',
         name: 'Groceries',
         iconKey: 'groceries',
@@ -1371,7 +1394,7 @@ List<BudgetCategory> defaultPaceCategories() => const [
         monthlyLimit: 550,
         sortOrder: 1,
       ),
-      BudgetCategory(
+      const BudgetCategory(
         id: 'cat_dining',
         name: 'Dining Out',
         iconKey: 'dining',
@@ -1379,7 +1402,7 @@ List<BudgetCategory> defaultPaceCategories() => const [
         monthlyLimit: 250,
         sortOrder: 2,
       ),
-      BudgetCategory(
+      const BudgetCategory(
         id: 'cat_transport',
         name: 'Transport',
         iconKey: 'transport',
@@ -1387,7 +1410,7 @@ List<BudgetCategory> defaultPaceCategories() => const [
         monthlyLimit: 200,
         sortOrder: 3,
       ),
-      BudgetCategory(
+      const BudgetCategory(
         id: 'cat_fun',
         name: 'Fun & Shopping',
         iconKey: 'shopping',

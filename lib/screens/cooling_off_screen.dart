@@ -252,8 +252,8 @@ class CoolingOffScreen extends StatelessWidget {
                                 ),
                                 Text(
                                   h.isSkipped
-                                      ? 'Saved ${controller.formatMoney(h.amount)}'
-                                      : 'Bought ${controller.formatMoney(h.amount)}',
+                                      ? 'Saved ${controller.displayMoney(h.amount)}'
+                                      : 'Bought ${controller.displayMoney(h.amount)}',
                                   style: PaceTheme.tabular(
                                     t.bodySmall!.copyWith(
                                       color: h.isSkipped ? c.sage : c.muted,

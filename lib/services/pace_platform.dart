@@ -64,6 +64,18 @@ class PacePlatform {
     });
   }
 
+  static final Future<String?> appVersion = _loadAppVersion();
+
+  static Future<String?> _loadAppVersion() async {
+    try {
+      return await _channel.invokeMethod<String>('getAppVersion');
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   /// Returns Android Build.VERSION.SDK_INT (e.g. 31 for Android 12), or 0 if unavailable.
   static Future<int> getSdkInt() async {
     try {

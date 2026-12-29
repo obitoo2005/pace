@@ -78,7 +78,8 @@ class _ExprParser {
       } else if (ch == '/') {
         pos++;
         final right = parseFactor();
-        left = right == 0 ? 0 : left / right;
+        if (right == 0) throw const FormatException('Division by zero');
+        left /= right;
       } else {
         break;
       }

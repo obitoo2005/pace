@@ -77,6 +77,9 @@ class PaceLocalFiles {
   static Future<void> deleteReceiptIfExists(String? path) async {
     if (path == null || path.isEmpty) return;
     try {
+      final dir = await getApplicationDocumentsDirectory();
+      final receipts = p.join(dir.path, 'receipts');
+      if (p.dirname(p.normalize(path)) != receipts) return;
       final f = File(path);
       if (await f.exists()) {
         await f.delete();

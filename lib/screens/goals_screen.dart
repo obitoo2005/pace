@@ -56,7 +56,7 @@ class GoalsScreen extends StatelessWidget {
                     Text('TOTAL SAVED', style: t.labelSmall),
                     const SizedBox(height: 6),
                     Text(
-                      controller.formatMoney(saved),
+                      controller.displayMoney(saved),
                       style: PaceTheme.tabular(
                         t.headlineMedium!.copyWith(color: c.ink),
                       ),
@@ -65,7 +65,7 @@ class GoalsScreen extends StatelessWidget {
                     Text(
                       goals.isEmpty
                           ? 'Create calm savings envelopes for anything ahead.'
-                          : 'of ${controller.formatMoney(target)} across ${goals.length} ${goals.length == 1 ? 'goal' : 'goals'}',
+                          : 'of ${controller.displayMoney(target)} across ${goals.length} ${goals.length == 1 ? 'goal' : 'goals'}',
                       style: t.bodySmall,
                     ),
                   ],
@@ -137,7 +137,7 @@ class GoalsScreen extends StatelessWidget {
                                     Text(
                                       goal.isComplete
                                           ? 'Goal reached'
-                                          : '${controller.formatMoney(goal.remaining)} to go',
+                                          : '${controller.displayMoney(goal.remaining)} to go',
                                       style: t.bodySmall?.copyWith(
                                         color:
                                             goal.isComplete ? c.sage : c.muted,
@@ -151,7 +151,7 @@ class GoalsScreen extends StatelessWidget {
                               ),
                               const SizedBox(width: 10),
                               Text(
-                                '${controller.formatMoney(goal.savedAmount)} / ${controller.formatMoney(goal.targetAmount)}',
+                                '${controller.displayMoney(goal.savedAmount)} / ${controller.displayMoney(goal.targetAmount)}',
                                 style: PaceTheme.tabular(
                                   TextStyle(
                                     fontFamily: PaceTheme.fontFamily,
@@ -170,7 +170,10 @@ class GoalsScreen extends StatelessWidget {
                             height: 6,
                           ),
                           const SizedBox(height: 14),
-                          Row(
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               _GoalActionChip(
                                 label: '+ Deposit',
@@ -182,7 +185,6 @@ class GoalsScreen extends StatelessWidget {
                                   isDeposit: true,
                                 ),
                               ),
-                              const SizedBox(width: 8),
                               _GoalActionChip(
                                 label: 'Withdraw',
                                 tint: c.surfaceSubtle,
@@ -193,7 +195,6 @@ class GoalsScreen extends StatelessWidget {
                                   isDeposit: false,
                                 ),
                               ),
-                              const Spacer(),
                               Text(
                                 '${(goal.progress * 100).round()}%',
                                 style: PaceTheme.tabular(

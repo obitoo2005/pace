@@ -86,7 +86,7 @@ class ChallengesScreen extends StatelessWidget {
                               const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
                           title: Text(tpl.$1, style: t.titleSmall),
                           subtitle: Text(
-                            '${tpl.$2} days · est. ${controller.formatMoney(tpl.$3)}/day',
+                            '${tpl.$2} days · est. ${controller.displayMoney(tpl.$3)}/day',
                             style: t.bodySmall?.copyWith(fontSize: 12),
                           ),
                           trailing: TextButton(
@@ -164,13 +164,14 @@ class ChallengesScreen extends StatelessWidget {
                         const SizedBox(height: 8),
                         Row(
                           children: [
-                            Text(
-                              ch.slips == 0
-                                  ? 'Clean streak · ${controller.formatMoney(ch.dailySavingsEstimate)}/day'
-                                  : '${ch.slips} ${ch.slips == 1 ? 'slip' : 'slips'} logged',
-                              style: t.bodySmall?.copyWith(fontSize: 12),
+                            Expanded(
+                              child: Text(
+                                ch.slips == 0
+                                    ? 'Clean streak · ${controller.displayMoney(ch.dailySavingsEstimate)}/day'
+                                    : '${ch.slips} ${ch.slips == 1 ? 'slip' : 'slips'} logged',
+                                style: t.bodySmall?.copyWith(fontSize: 12),
+                              ),
                             ),
-                            const Spacer(),
                             TextButton(
                               onPressed: () {
                                 PaceHaptics.dialTick();

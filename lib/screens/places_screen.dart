@@ -170,7 +170,7 @@ class _PlacesScreenState extends State<PlacesScreen> {
                           ),
                         ),
                         subtitle: Text(
-                          '${ctrl.formatMoney(p.defaultAmount)} · ${p.radiusMeters.round()}m radius',
+                          '${ctrl.displayMoney(p.defaultAmount)} · ${p.radiusMeters.round()}m radius',
                           style: t.bodySmall?.copyWith(fontSize: 12),
                         ),
                         trailing: IconButton(
