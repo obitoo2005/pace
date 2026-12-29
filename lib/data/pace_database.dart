@@ -96,6 +96,22 @@ class SqflitePaceRepository implements PaceRepository {
   static const _kGeofence = 'pace_geofence_enabled';
   static const _kActiveProfile = 'pace_active_profile_id';
   static const _kProfilesJson = 'pace_profiles_json';
+  static const _kSmartCoach = 'pace_smart_coach_enabled';
+  static const _kCoachMorning = 'pace_coach_morning_enabled';
+  static const _kCoachMorningHour = 'pace_coach_morning_hour';
+  static const _kCoachMorningMinute = 'pace_coach_morning_minute';
+  static const _kCoachBurnVelocity = 'pace_coach_burn_velocity_enabled';
+  static const _kCoachWeekend = 'pace_coach_weekend_enabled';
+  static const _kCoachBill = 'pace_coach_bill_enabled';
+  static const _kCoachVault = 'pace_coach_vault_enabled';
+  static const _kCoachStreak = 'pace_coach_streak_enabled';
+  static const _kCoachDigest = 'pace_coach_digest_enabled';
+  static const _kCoachQuietStart = 'pace_coach_quiet_start';
+  static const _kCoachQuietEnd = 'pace_coach_quiet_end';
+  static const _kCoachMuted = 'pace_coach_muted_keys';
+  static const _kCoachLockedNoSpend = 'pace_coach_locked_no_spend';
+  static const _kCoachLastNotifDate = 'pace_coach_last_notif_date';
+  static const _kCoachCooldowns = 'pace_coach_cooldowns_json';
 
   static Future<List<LedgerProfile>> loadProfiles() async {
     final prefs = await SharedPreferences.getInstance();
@@ -397,6 +413,34 @@ class SqflitePaceRepository implements PaceRepository {
     final activeIcon = prefs.getString(_kActiveIcon) ?? 'dot_ring';
     final geofence = prefs.getBool(_kGeofence) ?? false;
     final activeProfile = prefs.getString(_kActiveProfile) ?? 'personal';
+    final smartCoach = prefs.getBool(_kSmartCoach) ?? true;
+    final coachMorning = prefs.getBool(_kCoachMorning) ?? false;
+    final coachMorningHour = (prefs.getInt(_kCoachMorningHour) ?? 8).clamp(0, 23);
+    final coachMorningMinute =
+        (prefs.getInt(_kCoachMorningMinute) ?? 30).clamp(0, 59);
+    final coachBurnVelocity = prefs.getBool(_kCoachBurnVelocity) ?? true;
+    final coachWeekend = prefs.getBool(_kCoachWeekend) ?? true;
+    final coachBill = prefs.getBool(_kCoachBill) ?? true;
+    final coachVault = prefs.getBool(_kCoachVault) ?? true;
+    final coachStreak = prefs.getBool(_kCoachStreak) ?? true;
+    final coachDigest = prefs.getBool(_kCoachDigest) ?? false;
+    final coachQuietStart = (prefs.getInt(_kCoachQuietStart) ?? 22).clamp(0, 23);
+    final coachQuietEnd = (prefs.getInt(_kCoachQuietEnd) ?? 8).clamp(0, 23);
+    final mutedKeys = prefs.getStringList(_kCoachMuted) ?? const [];
+    final lockedNoSpend = prefs.getStringList(_kCoachLockedNoSpend) ?? const [];
+    final lastNotifDate = prefs.getString(_kCoachLastNotifDate);
+    final cooldownsRaw = prefs.getString(_kCoachCooldowns);
+    final cooldowns = <String, int>{};
+    if (cooldownsRaw != null && cooldownsRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(cooldownsRaw);
+        if (decoded is Map) {
+          decoded.forEach((k, v) {
+            if (k is String && v is num) cooldowns[k] = v.toInt();
+          });
+        }
+      } catch (_) {}
+    }
 
     final mode = themeIndex >= 0 && themeIndex < ThemeMode.values.length
         ? ThemeMode.values[themeIndex]
@@ -431,6 +475,22 @@ class SqflitePaceRepository implements PaceRepository {
       activeIconId: activeIcon,
       geofenceEnabled: geofence,
       activeProfileId: activeProfile,
+      smartCoachEnabled: smartCoach,
+      coachMorningBriefEnabled: coachMorning,
+      coachMorningHour: coachMorningHour,
+      coachMorningMinute: coachMorningMinute,
+      coachBurnVelocityEnabled: coachBurnVelocity,
+      coachWeekendAlertEnabled: coachWeekend,
+      coachBillAlertEnabled: coachBill,
+      coachVaultUnlockEnabled: coachVault,
+      coachStreakWinsEnabled: coachStreak,
+      coachWeeklyDigestEnabled: coachDigest,
+      coachQuietStartHour: coachQuietStart,
+      coachQuietEndHour: coachQuietEnd,
+      mutedCoachTipKeys: mutedKeys,
+      lockedNoSpendDates: lockedNoSpend,
+      lastCoachNotifDate: lastNotifDate,
+      coachCategoryCooldowns: cooldowns,
     );
   }
 
@@ -786,6 +846,30 @@ class SqflitePaceRepository implements PaceRepository {
     await prefs.setString(_kActiveIcon, settings.activeIconId);
     await prefs.setBool(_kGeofence, settings.geofenceEnabled);
     await prefs.setString(_kActiveProfile, settings.activeProfileId);
+    await prefs.setBool(_kSmartCoach, settings.smartCoachEnabled);
+    await prefs.setBool(_kCoachMorning, settings.coachMorningBriefEnabled);
+    await prefs.setInt(_kCoachMorningHour, settings.coachMorningHour);
+    await prefs.setInt(_kCoachMorningMinute, settings.coachMorningMinute);
+    await prefs.setBool(_kCoachBurnVelocity, settings.coachBurnVelocityEnabled);
+    await prefs.setBool(_kCoachWeekend, settings.coachWeekendAlertEnabled);
+    await prefs.setBool(_kCoachBill, settings.coachBillAlertEnabled);
+    await prefs.setBool(_kCoachVault, settings.coachVaultUnlockEnabled);
+    await prefs.setBool(_kCoachStreak, settings.coachStreakWinsEnabled);
+    await prefs.setBool(_kCoachDigest, settings.coachWeeklyDigestEnabled);
+    await prefs.setInt(_kCoachQuietStart, settings.coachQuietStartHour);
+    await prefs.setInt(_kCoachQuietEnd, settings.coachQuietEndHour);
+    await prefs.setStringList(_kCoachMuted, settings.mutedCoachTipKeys);
+    await prefs.setStringList(_kCoachLockedNoSpend, settings.lockedNoSpendDates);
+    if (settings.lastCoachNotifDate != null &&
+        settings.lastCoachNotifDate!.isNotEmpty) {
+      await prefs.setString(_kCoachLastNotifDate, settings.lastCoachNotifDate!);
+    } else {
+      await prefs.remove(_kCoachLastNotifDate);
+    }
+    await prefs.setString(
+      _kCoachCooldowns,
+      jsonEncode(settings.coachCategoryCooldowns),
+    );
   }
 
   @override

@@ -11,6 +11,7 @@ import '../theme/pace_theme.dart';
 import '../widgets/pace_widgets.dart';
 import 'auto_capture_screen.dart';
 import 'challenges_screen.dart';
+import 'coach_screen.dart';
 import 'cooling_off_screen.dart';
 import 'should_i_buy_sheet.dart';
 import 'splits_screen.dart';
@@ -104,6 +105,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final nearbyPlace = controller.nearbyPlace;
     final activeChallenge = controller.activeChallenges.firstOrNull;
     final vaultTotal = controller.totalSavedBySkipping;
+    final topCoachTip = replayCutoff == null ? controller.topCoachTip : null;
 
     return Scaffold(
       backgroundColor: c.background,
@@ -502,6 +504,29 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                             ),
                         ],
+                      ),
+                    ],
+
+                    if (topCoachTip != null) ...[
+                      const SizedBox(height: 14),
+                      CoachTipCard(
+                        tip: topCoachTip,
+                        compact: true,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                CoachScreen(controller: controller),
+                          ),
+                        ),
+                        onAction: () => handleCoachTipAction(
+                          context,
+                          controller: controller,
+                          tip: topCoachTip,
+                        ),
+                        onMute: () {
+                          HapticFeedback.selectionClick();
+                          controller.muteCoachTip(topCoachTip.key);
+                        },
                       ),
                     ],
 

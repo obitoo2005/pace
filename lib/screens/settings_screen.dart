@@ -19,6 +19,7 @@ import 'app_icon_screen.dart';
 import 'auto_budget_sheet.dart';
 import 'auto_capture_screen.dart';
 import 'challenges_screen.dart';
+import 'coach_screen.dart';
 import 'cooling_off_screen.dart';
 import 'goals_screen.dart';
 import 'lan_sync_screen.dart';
@@ -402,6 +403,21 @@ class SettingsScreen extends StatelessWidget {
                       value: s.shakeToBlurEnabled,
                       onChanged: (v) => controller.updateSettings(
                         s.copyWith(shakeToBlurEnabled: v),
+                      ),
+                    ),
+                    Divider(height: 1, indent: 56, color: c.divider),
+                    _SettingsRow(
+                      icon: Icons.auto_awesome_outlined,
+                      title: 'Smart Coach',
+                      trailing: s.smartCoachEnabled
+                          ? (controller.coachTips.isEmpty
+                              ? 'On'
+                              : '${controller.coachTips.length} tips')
+                          : 'Off',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => CoachScreen(controller: controller),
+                        ),
                       ),
                     ),
                     Divider(height: 1, indent: 56, color: c.divider),

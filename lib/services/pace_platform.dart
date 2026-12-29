@@ -207,6 +207,66 @@ class PacePlatform {
     } catch (_) {}
   }
 
+  // ---- Smart Coach Scheduled Notifications ----
+
+  static Future<void> scheduleMorningBrief({
+    required int hour,
+    required int minute,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>('scheduleMorningBrief', {
+        'hour': hour.clamp(0, 23),
+        'minute': minute.clamp(0, 59),
+      });
+    } catch (_) {}
+  }
+
+  static Future<void> cancelMorningBrief() async {
+    try {
+      await _channel.invokeMethod<void>('cancelMorningBrief');
+    } catch (_) {}
+  }
+
+  static Future<void> scheduleWeeklyDigest({
+    int hour = 18,
+    int minute = 0,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>('scheduleWeeklyDigest', {
+        'hour': hour.clamp(0, 23),
+        'minute': minute.clamp(0, 59),
+      });
+    } catch (_) {}
+  }
+
+  static Future<void> cancelWeeklyDigest() async {
+    try {
+      await _channel.invokeMethod<void>('cancelWeeklyDigest');
+    } catch (_) {}
+  }
+
+  static Future<void> scheduleVaultUnlock({
+    required int id,
+    required int triggerAtMs,
+    required String title,
+    required String body,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>('scheduleVaultUnlock', {
+        'id': id,
+        'triggerAtMs': triggerAtMs,
+        'title': title,
+        'body': body,
+      });
+    } catch (_) {}
+  }
+
+  static Future<void> cancelVaultUnlock(int id) async {
+    try {
+      await _channel.invokeMethod<void>('cancelVaultUnlock', {'id': id});
+    } catch (_) {}
+  }
+
   // ---- Lockscreen Live Pulse ----
 
   static Future<void> updateLivePulse({

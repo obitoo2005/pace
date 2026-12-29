@@ -605,6 +605,22 @@ class PaceSettings {
     this.activeIconId = 'dot_ring',
     this.geofenceEnabled = false,
     this.activeProfileId = 'personal',
+    this.smartCoachEnabled = true,
+    this.coachMorningBriefEnabled = false,
+    this.coachMorningHour = 8,
+    this.coachMorningMinute = 30,
+    this.coachBurnVelocityEnabled = true,
+    this.coachWeekendAlertEnabled = true,
+    this.coachBillAlertEnabled = true,
+    this.coachVaultUnlockEnabled = true,
+    this.coachStreakWinsEnabled = true,
+    this.coachWeeklyDigestEnabled = false,
+    this.coachQuietStartHour = 22,
+    this.coachQuietEndHour = 8,
+    this.mutedCoachTipKeys = const [],
+    this.lockedNoSpendDates = const [],
+    this.lastCoachNotifDate,
+    this.coachCategoryCooldowns = const {},
   });
 
   final String currencyCode;
@@ -635,6 +651,22 @@ class PaceSettings {
   final String activeIconId;
   final bool geofenceEnabled;
   final String activeProfileId;
+  final bool smartCoachEnabled;
+  final bool coachMorningBriefEnabled;
+  final int coachMorningHour;
+  final int coachMorningMinute;
+  final bool coachBurnVelocityEnabled;
+  final bool coachWeekendAlertEnabled;
+  final bool coachBillAlertEnabled;
+  final bool coachVaultUnlockEnabled;
+  final bool coachStreakWinsEnabled;
+  final bool coachWeeklyDigestEnabled;
+  final int coachQuietStartHour;
+  final int coachQuietEndHour;
+  final List<String> mutedCoachTipKeys;
+  final List<String> lockedNoSpendDates;
+  final String? lastCoachNotifDate; // yyyy-MM-dd
+  final Map<String, int> coachCategoryCooldowns; // categoryId -> epoch ms
 
   CurrencyOption get currency => CurrencyOption.byCode(currencyCode);
   CurrencyOption get travelCurrency => CurrencyOption.byCode(travelCurrencyCode);
@@ -671,6 +703,23 @@ class PaceSettings {
     String? activeIconId,
     bool? geofenceEnabled,
     String? activeProfileId,
+    bool? smartCoachEnabled,
+    bool? coachMorningBriefEnabled,
+    int? coachMorningHour,
+    int? coachMorningMinute,
+    bool? coachBurnVelocityEnabled,
+    bool? coachWeekendAlertEnabled,
+    bool? coachBillAlertEnabled,
+    bool? coachVaultUnlockEnabled,
+    bool? coachStreakWinsEnabled,
+    bool? coachWeeklyDigestEnabled,
+    int? coachQuietStartHour,
+    int? coachQuietEndHour,
+    List<String>? mutedCoachTipKeys,
+    List<String>? lockedNoSpendDates,
+    String? lastCoachNotifDate,
+    bool clearLastCoachNotifDate = false,
+    Map<String, int>? coachCategoryCooldowns,
   }) {
     return PaceSettings(
       currencyCode: currencyCode ?? this.currencyCode,
@@ -708,6 +757,35 @@ class PaceSettings {
       activeIconId: activeIconId ?? this.activeIconId,
       geofenceEnabled: geofenceEnabled ?? this.geofenceEnabled,
       activeProfileId: activeProfileId ?? this.activeProfileId,
+      smartCoachEnabled: smartCoachEnabled ?? this.smartCoachEnabled,
+      coachMorningBriefEnabled:
+          coachMorningBriefEnabled ?? this.coachMorningBriefEnabled,
+      coachMorningHour: (coachMorningHour ?? this.coachMorningHour).clamp(0, 23),
+      coachMorningMinute:
+          (coachMorningMinute ?? this.coachMorningMinute).clamp(0, 59),
+      coachBurnVelocityEnabled:
+          coachBurnVelocityEnabled ?? this.coachBurnVelocityEnabled,
+      coachWeekendAlertEnabled:
+          coachWeekendAlertEnabled ?? this.coachWeekendAlertEnabled,
+      coachBillAlertEnabled:
+          coachBillAlertEnabled ?? this.coachBillAlertEnabled,
+      coachVaultUnlockEnabled:
+          coachVaultUnlockEnabled ?? this.coachVaultUnlockEnabled,
+      coachStreakWinsEnabled:
+          coachStreakWinsEnabled ?? this.coachStreakWinsEnabled,
+      coachWeeklyDigestEnabled:
+          coachWeeklyDigestEnabled ?? this.coachWeeklyDigestEnabled,
+      coachQuietStartHour:
+          (coachQuietStartHour ?? this.coachQuietStartHour).clamp(0, 23),
+      coachQuietEndHour:
+          (coachQuietEndHour ?? this.coachQuietEndHour).clamp(0, 23),
+      mutedCoachTipKeys: mutedCoachTipKeys ?? this.mutedCoachTipKeys,
+      lockedNoSpendDates: lockedNoSpendDates ?? this.lockedNoSpendDates,
+      lastCoachNotifDate: clearLastCoachNotifDate
+          ? null
+          : (lastCoachNotifDate ?? this.lastCoachNotifDate),
+      coachCategoryCooldowns:
+          coachCategoryCooldowns ?? this.coachCategoryCooldowns,
     );
   }
 }
@@ -1389,4 +1467,57 @@ class AppIconChoice {
 
   static AppIconChoice byId(String id) =>
       all.firstWhere((c) => c.id == id, orElse: () => all.first);
+}
+
+// ---- v2.1 Smart Coach Models ----
+
+enum CoachTipKind {
+  rebalance,
+  goalSweep,
+  burnVelocity,
+  anomaly,
+  duplicate,
+  promoteRecurring,
+  smallLeak,
+  weekendWarning,
+  upcomingBill,
+  vaultReady,
+  noSpendWin,
+  weeklyDigest,
+}
+
+class CoachTip {
+  const CoachTip({
+    required this.key,
+    required this.kind,
+    required this.title,
+    required this.body,
+    required this.priority,
+    this.actionLabel,
+    this.amount,
+    this.sourceCategoryId,
+    this.targetCategoryId,
+    this.goalId,
+    this.recurringTitle,
+    this.recurringDay,
+    this.coolingOffId,
+    this.transactionId,
+    this.isPositive = false,
+  });
+
+  final String key;
+  final CoachTipKind kind;
+  final String title;
+  final String body;
+  final int priority; // higher = surfaced first
+  final String? actionLabel;
+  final double? amount;
+  final String? sourceCategoryId;
+  final String? targetCategoryId;
+  final String? goalId;
+  final String? recurringTitle;
+  final int? recurringDay;
+  final String? coolingOffId;
+  final String? transactionId;
+  final bool isPositive;
 }

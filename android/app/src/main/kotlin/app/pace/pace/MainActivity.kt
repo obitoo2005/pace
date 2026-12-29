@@ -188,6 +188,45 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
                         result.success(null)
                     }
 
+                    "scheduleMorningBrief" -> {
+                        val hour = call.argument<Int>("hour") ?: 8
+                        val minute = call.argument<Int>("minute") ?: 30
+                        PaceNotificationHelper.scheduleMorningBrief(this, hour, minute)
+                        result.success(null)
+                    }
+
+                    "cancelMorningBrief" -> {
+                        PaceNotificationHelper.cancelMorningBrief(this)
+                        result.success(null)
+                    }
+
+                    "scheduleWeeklyDigest" -> {
+                        val hour = call.argument<Int>("hour") ?: 18
+                        val minute = call.argument<Int>("minute") ?: 0
+                        PaceNotificationHelper.scheduleWeeklyDigest(this, hour, minute)
+                        result.success(null)
+                    }
+
+                    "cancelWeeklyDigest" -> {
+                        PaceNotificationHelper.cancelWeeklyDigest(this)
+                        result.success(null)
+                    }
+
+                    "scheduleVaultUnlock" -> {
+                        val id = call.argument<Int>("id") ?: 9201
+                        val triggerAtMs = call.argument<Long>("triggerAtMs") ?: 0L
+                        val title = call.argument<String>("title") ?: "Cooling-Off ready"
+                        val body = call.argument<String>("body") ?: "48h check-in complete — skip to save?"
+                        PaceNotificationHelper.scheduleVaultUnlock(this, id, triggerAtMs, title, body)
+                        result.success(null)
+                    }
+
+                    "cancelVaultUnlock" -> {
+                        val id = call.argument<Int>("id") ?: 9201
+                        PaceNotificationHelper.cancelVaultUnlock(this, id)
+                        result.success(null)
+                    }
+
                     "updateLivePulse" -> {
                         val title = call.argument<String>("title") ?: "Pace"
                         val subtitle = call.argument<String>("subtitle") ?: ""
@@ -619,6 +658,8 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
             emitOrQueue(ACTION_ADD_EXPENSE, null, emitLive)
         } else if (extra == "open_captures") {
             emitOrQueue("open_captures", null, emitLive)
+        } else if (extra == "open_vault") {
+            emitOrQueue("open_vault", null, emitLive)
         } else if (extra == "scan_receipt") {
             emitOrQueue("scan_receipt", null, emitLive)
         }

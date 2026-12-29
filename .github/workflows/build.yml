@@ -95,4 +95,5 @@ jobs:
             - **Centered 3-destination floating pill dock** (`Home`, `Plan`, `Stats`) + rounded-square `+` button
             - **Tactile Envelope cards** in `Plan`, **cumulative bezier Pace Curve** + 12-bar strip + borderless Top Merchants in `Stats`
             - **Detached floating `Quick Add` sheet** with live `Save $amount` button
+            - **v2.1 Smart Coach**: 100% offline budget-aware notifications (Morning Brief, Burn-Velocity, Weekend Pre-Warning, Upcoming Bills, Cooling-Off Vault Unlock, Streaks, Sunday Digest) + anti-spam guardrails (1/day cap, quiet hours, 48h cooldown) + one-tap Home recommendations (`Move`, `Sweep`, `Track`, `Lock day`, `Mute`)
             - Keeps 100% of v1.6 features and SQLite data intact!

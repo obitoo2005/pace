@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/pace_database.dart';
 import '../models/models.dart';
 import '../services/pace_backup_service.dart';
+import '../services/pace_coach.dart';
 import '../services/pace_haptics.dart';
 import '../services/pace_insights.dart';
 import '../services/pace_parsers.dart';
@@ -167,6 +168,15 @@ class PaceController extends ChangeNotifier {
         hour: _settings.dailyReminderHour,
         minute: _settings.dailyReminderMinute,
       );
+    }
+    if (_settings.smartCoachEnabled && _settings.coachMorningBriefEnabled) {
+      PacePlatform.scheduleMorningBrief(
+        hour: _settings.coachMorningHour,
+        minute: _settings.coachMorningMinute,
+      );
+    }
+    if (_settings.smartCoachEnabled && _settings.coachWeeklyDigestEnabled) {
+      PacePlatform.scheduleWeeklyDigest();
     }
     if (fetchPlatform) {
       await syncPlatformQueues();
@@ -1169,6 +1179,15 @@ class PaceController extends ChangeNotifier {
     _sortData();
     notifyListeners();
     await _repo.upsertCoolingOffItem(item);
+    if (_settings.smartCoachEnabled && _settings.coachVaultUnlockEnabled) {
+      PacePlatform.scheduleVaultUnlock(
+        id: item.id.hashCode.abs() & 0x7FFF,
+        triggerAtMs: item.expiresAt.millisecondsSinceEpoch,
+        title: '${item.title} ready to decide',
+        body:
+            '${hours}h cooling-off complete — skip it to bank ${displayMoney(item.amount)}?',
+      );
+    }
     _scheduleAutoBackup();
   }
 
@@ -1179,6 +1198,7 @@ class PaceController extends ChangeNotifier {
     _coolingOffItems[idx] = updated;
     notifyListeners();
     await _repo.upsertCoolingOffItem(updated);
+    PacePlatform.cancelVaultUnlock(id.hashCode.abs() & 0x7FFF);
     _scheduleAutoBackup();
   }
 
@@ -1189,6 +1209,7 @@ class PaceController extends ChangeNotifier {
     final updated = item.copyWith(status: 'bought');
     _coolingOffItems[idx] = updated;
     await _repo.upsertCoolingOffItem(updated);
+    PacePlatform.cancelVaultUnlock(id.hashCode.abs() & 0x7FFF);
     final catId = item.categoryId ??
         NaturalExpenseParser.guessCategoryId(
           item.title,
@@ -1213,7 +1234,120 @@ class PaceController extends ChangeNotifier {
     _coolingOffItems.removeWhere((i) => i.id == id);
     notifyListeners();
     await _repo.deleteCoolingOffItem(id);
+    PacePlatform.cancelVaultUnlock(id.hashCode.abs() & 0x7FFF);
     _scheduleAutoBackup();
+  }
+
+  // ---- v2.1 Smart Coach Recommendations & Actions ----
+
+  List<CoachTip> get coachTips {
+    final anchor = periodAnchorFor(now);
+    final bounds = periodBounds(anchor);
+    final budget = baseMonthBudget + rolloverForMonth(anchor);
+    final spent = spentInMonth(anchor);
+    final monthTxs = transactionsForMonth(anchor);
+    return PaceCoach.generateTips(
+      now: now,
+      currentBounds: bounds,
+      settings: _settings,
+      categories: _categories,
+      transactions: _transactions,
+      monthTransactions: monthTxs,
+      recurringRules: _recurringRules,
+      goals: _savingsGoals,
+      coolingOffItems: _coolingOffItems,
+      categorySpent: categorySpentMap(anchor),
+      monthBudget: budget,
+      monthSpent: spent,
+      weekendMultiplier: weekendSpendMultiplier,
+      noSpendStreak: currentNoSpendStreak,
+      formatMoney: displayMoney,
+    );
+  }
+
+  CoachTip? get topCoachTip {
+    if (!_settings.smartCoachEnabled) return null;
+    final tips = coachTips;
+    return tips.isNotEmpty ? tips.first : null;
+  }
+
+  Future<bool> applyCoachRebalance(CoachTip tip) async {
+    final fromId = tip.sourceCategoryId;
+    final toId = tip.targetCategoryId;
+    final shift = tip.amount ?? 0;
+    if (fromId == null || toId == null || shift <= 0) return false;
+    final fromIdx = _categories.indexWhere((c) => c.id == fromId);
+    final toIdx = _categories.indexWhere((c) => c.id == toId);
+    if (fromIdx < 0 || toIdx < 0) return false;
+    final fromCat = _categories[fromIdx];
+    final toCat = _categories[toIdx];
+    if (fromCat.monthlyLimit - shift < 0) return false;
+
+    final updatedFrom = fromCat.copyWith(monthlyLimit: fromCat.monthlyLimit - shift);
+    final updatedTo = toCat.copyWith(monthlyLimit: toCat.monthlyLimit + shift);
+    _categories[fromIdx] = updatedFrom;
+    _categories[toIdx] = updatedTo;
+    await _repo.upsertCategory(updatedFrom);
+    await _repo.upsertCategory(updatedTo);
+    PaceHaptics.saveConfirm();
+    notifyListeners();
+    _syncWidget();
+    _scheduleAutoBackup();
+    return true;
+  }
+
+  Future<bool> applyCoachGoalSweep(CoachTip tip) async {
+    final goalId = tip.goalId;
+    final amt = tip.amount ?? 0;
+    if (goalId == null || amt <= 0) return false;
+    await adjustGoalBalance(goalId, amt);
+    await muteCoachTip(tip.key);
+    PaceHaptics.milestoneHit();
+    return true;
+  }
+
+  Future<bool> promoteCoachRecurring(CoachTip tip) async {
+    final title = tip.recurringTitle;
+    final amt = tip.amount ?? 0;
+    if (title == null || title.trim().isEmpty || amt <= 0) return false;
+    final rule = RecurringRule(
+      id: 'rec_coach_${now.microsecondsSinceEpoch}',
+      title: title.trim(),
+      amount: amt,
+      isIncome: false,
+      categoryId: tip.sourceCategoryId,
+      dayOfMonth: (tip.recurringDay ?? 1).clamp(1, 28),
+      note: 'Promoted by Smart Coach',
+      lastAppliedPeriod: periodKey(now),
+    );
+    await saveRecurringRule(rule);
+    await muteCoachTip(tip.key);
+    PaceHaptics.saveConfirm();
+    return true;
+  }
+
+  Future<void> lockNoSpendDay([DateTime? day]) async {
+    final key = PaceCoach.dateKey(day ?? now);
+    if (_settings.lockedNoSpendDates.contains(key)) return;
+    final nextDates = [..._settings.lockedNoSpendDates, key];
+    PaceHaptics.milestoneHit();
+    await updateSettings(_settings.copyWith(lockedNoSpendDates: nextDates));
+  }
+
+  Future<void> muteCoachTip(String key) async {
+    if (_settings.mutedCoachTipKeys.contains(key)) return;
+    final next = [..._settings.mutedCoachTipKeys, key];
+    await updateSettings(_settings.copyWith(mutedCoachTipKeys: next));
+  }
+
+  Future<void> resetMutedCoachTips() async {
+    await updateSettings(
+      _settings.copyWith(
+        mutedCoachTipKeys: const [],
+        clearLastCoachNotifDate: true,
+        coachCategoryCooldowns: const {},
+      ),
+    );
   }
 
   // ---- v1.5 Smart Auto-Rules ----
@@ -1458,6 +1592,14 @@ class PaceController extends ChangeNotifier {
             next.dailyReminderMinute != _settings.dailyReminderMinute;
     final livePulseChanged =
         next.livePulseEnabled != _settings.livePulseEnabled;
+    final coachChanged =
+        next.smartCoachEnabled != _settings.smartCoachEnabled ||
+            next.coachMorningBriefEnabled !=
+                _settings.coachMorningBriefEnabled ||
+            next.coachMorningHour != _settings.coachMorningHour ||
+            next.coachMorningMinute != _settings.coachMorningMinute ||
+            next.coachWeeklyDigestEnabled !=
+                _settings.coachWeeklyDigestEnabled;
     _settings = next;
     PaceHaptics.hapticsEnabled = next.dialHapticsEnabled;
     PaceHaptics.soundTicksEnabled = next.soundTicksEnabled;
@@ -1469,6 +1611,21 @@ class PaceController extends ChangeNotifier {
     _syncWidget();
     if (livePulseChanged && !next.livePulseEnabled) {
       PacePlatform.cancelLivePulse();
+    }
+    if (coachChanged) {
+      if (next.smartCoachEnabled && next.coachMorningBriefEnabled) {
+        PacePlatform.scheduleMorningBrief(
+          hour: next.coachMorningHour,
+          minute: next.coachMorningMinute,
+        );
+      } else {
+        PacePlatform.cancelMorningBrief();
+      }
+      if (next.smartCoachEnabled && next.coachWeeklyDigestEnabled) {
+        PacePlatform.scheduleWeeklyDigest();
+      } else {
+        PacePlatform.cancelWeeklyDigest();
+      }
     }
     if (next.geofenceEnabled && _places.isNotEmpty) {
       unawaited(refreshNearbyPlace());
@@ -1796,9 +1953,7 @@ class PaceController extends ChangeNotifier {
   // ---- Alerts & Silent Local Auto-Backup ----
 
   void _checkCategoryAlert(TransactionItem item) {
-    if (!_settings.paceAlertsEnabled || item.isIncome || item.categoryId == null) {
-      return;
-    }
+    if (item.isIncome || item.categoryId == null) return;
     final cat = categoryById(item.categoryId);
     if (cat == null || cat.monthlyLimit <= 0) return;
 
@@ -1806,29 +1961,79 @@ class PaceController extends ChangeNotifier {
     final key = periodKey(anchor);
     final spent = spentForCategory(cat.id, anchor);
     final pct = spent / cat.monthlyLimit;
+    final currentNow = now;
 
-    if (pct >= 1.0) {
-      final tag = '$key:${cat.id}:over';
-      if (_alertedThresholds.add(tag)) {
-        final over = spent - cat.monthlyLimit;
-        PacePlatform.showBudgetAlert(
-          id: cat.id.hashCode.abs() % 5000 + 2000,
-          title: '${cat.name} over budget',
-          body:
-              'You are ${displayMoney(over)} over your ${displayMoney(cat.monthlyLimit)} limit.',
-        );
-      }
-    } else if (pct >= 0.85) {
-      final tag = '$key:${cat.id}:near';
-      if (_alertedThresholds.add(tag)) {
-        final left = cat.monthlyLimit - spent;
-        PacePlatform.showBudgetAlert(
-          id: cat.id.hashCode.abs() % 5000 + 1000,
-          title: '${cat.name} at ${(pct * 100).round()}%',
-          body: '${displayMoney(left)} left in ${cat.name} this cycle.',
-        );
+    if (_settings.paceAlertsEnabled) {
+      if (pct >= 1.0) {
+        final tag = '$key:${cat.id}:over';
+        if (_alertedThresholds.add(tag)) {
+          final over = spent - cat.monthlyLimit;
+          PacePlatform.showBudgetAlert(
+            id: cat.id.hashCode.abs() % 5000 + 2000,
+            title: '${cat.name} over budget',
+            body:
+                'You are ${displayMoney(over)} over your ${displayMoney(cat.monthlyLimit)} limit.',
+          );
+          _recordCoachNotifCooldown(currentNow, categoryId: cat.id);
+          return;
+        }
+      } else if (pct >= 0.85) {
+        final tag = '$key:${cat.id}:near';
+        if (_alertedThresholds.add(tag)) {
+          final left = cat.monthlyLimit - spent;
+          PacePlatform.showBudgetAlert(
+            id: cat.id.hashCode.abs() % 5000 + 1000,
+            title: '${cat.name} at ${(pct * 100).round()}%',
+            body: '${displayMoney(left)} left in ${cat.name} this cycle.',
+          );
+          _recordCoachNotifCooldown(currentNow, categoryId: cat.id);
+          return;
+        }
       }
     }
+
+    // Smart Coach burn-velocity proactive nudge (respects quiet hours, daily cap, 48h cooldown)
+    if (_settings.smartCoachEnabled &&
+        _settings.coachBurnVelocityEnabled &&
+        pct >= 0.35 &&
+        pct < 0.85 &&
+        PaceCoach.canSendProactiveNotification(
+          now: currentNow,
+          settings: _settings,
+          categoryId: cat.id,
+        )) {
+      final bounds = periodBounds(anchor);
+      final totalDays = math.max(1, bounds.totalDays);
+      final elapsed = (currentNow.difference(bounds.start).inDays + 1)
+          .clamp(1, totalDays);
+      final elapsedPct = elapsed / totalDays;
+      if (elapsed >= 3 && pct - elapsedPct >= 0.20) {
+        final dailyRate = spent / elapsed;
+        final daysLeftToDry =
+            dailyRate > 0 ? ((cat.monthlyLimit - spent) / dailyRate).floor() : 0;
+        final dryDate =
+            currentNow.add(Duration(days: math.max(1, daysLeftToDry)));
+        PacePlatform.showBudgetAlert(
+          id: cat.id.hashCode.abs() % 5000 + 3000,
+          title: '${cat.name} burning fast',
+          body:
+              '${(pct * 100).round()}% used in ${(elapsedPct * 100).round()}% of the cycle — runs dry around ${DateFormat('MMM d').format(dryDate)}.',
+        );
+        _recordCoachNotifCooldown(currentNow, categoryId: cat.id);
+      }
+    }
+  }
+
+  void _recordCoachNotifCooldown(DateTime currentNow, {String? categoryId}) {
+    final nextCooldowns = Map<String, int>.from(_settings.coachCategoryCooldowns);
+    if (categoryId != null) {
+      nextCooldowns[categoryId] = currentNow.millisecondsSinceEpoch;
+    }
+    _settings = _settings.copyWith(
+      lastCoachNotifDate: PaceCoach.dateKey(currentNow),
+      coachCategoryCooldowns: nextCooldowns,
+    );
+    unawaited(_repo.saveSettings(_settings));
   }
 
   void _scheduleAutoBackup() {

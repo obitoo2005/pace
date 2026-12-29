@@ -6,6 +6,7 @@ import 'models/models.dart';
 import 'screens/add_expense_sheet.dart';
 import 'screens/auto_capture_screen.dart';
 import 'screens/budgets_screen.dart';
+import 'screens/cooling_off_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/lock_screen.dart';
 import 'screens/log_screen.dart';
@@ -222,6 +223,12 @@ class _PaceShellState extends State<PaceShell> {
         Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => AutoCaptureScreen(controller: widget.controller),
+          ),
+        );
+      case 'open_vault':
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => CoolingOffScreen(controller: widget.controller),
           ),
         );
       case 'scan_receipt':
