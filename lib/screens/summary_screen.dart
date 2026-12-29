@@ -15,9 +15,14 @@ import 'subscriptions_screen.dart';
 import 'wrapped_sheet.dart';
 
 class SummaryScreen extends StatefulWidget {
-  const SummaryScreen({super.key, required this.controller});
+  const SummaryScreen({
+    super.key,
+    required this.controller,
+    this.onOpenLog,
+  });
 
   final PaceController controller;
+  final VoidCallback? onOpenLog;
 
   @override
   State<SummaryScreen> createState() => _SummaryScreenState();
@@ -47,83 +52,33 @@ class _SummaryScreenState extends State<SummaryScreen> {
           ),
           padding: EdgeInsets.fromLTRB(
             24,
-            20,
+            18,
             24,
-            PaceBottomBar.clearanceFor(context) + 18,
+            PaceBottomBar.clearanceFor(context) + 14,
           ),
           children: [
             Row(
               children: [
+                Text('Stats', style: t.headlineMedium),
+                const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    'Summary',
-                    style: t.headlineMedium,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: _StatsModeTextSwitcher(
+                        selectedIndex: _mode,
+                        onChanged: (idx) => setState(() => _mode = idx),
+                      ),
+                    ),
                   ),
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  tooltip: 'Personal CPI',
-                  icon: Icon(Icons.show_chart_rounded, size: 20, color: c.muted),
-                  onPressed: () {
-                    HapticFeedback.selectionClick();
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => PersonalCpiScreen(controller: ctrl),
-                      ),
-                    );
-                  },
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  tooltip: 'Receipt line-item split',
-                  icon: Icon(Icons.receipt_long_outlined,
-                      size: 19, color: c.muted),
-                  onPressed: () {
-                    HapticFeedback.selectionClick();
-                    showReceiptSplitSheet(context, controller: ctrl);
-                  },
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  tooltip: 'Subscription radar',
-                  icon: Icon(Icons.radar_rounded, size: 20, color: c.muted),
-                  onPressed: () {
-                    HapticFeedback.selectionClick();
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => SubscriptionsScreen(controller: ctrl),
-                      ),
-                    );
-                  },
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  tooltip: 'Share recap card',
-                  icon: Icon(Icons.auto_awesome_outlined,
-                      size: 20, color: c.sage),
-                  onPressed: () {
-                    HapticFeedback.selectionClick();
-                    final stats = _mode == 1
-                        ? ctrl.wrappedStatsForYear(month.year)
-                        : ctrl.wrappedStatsForMonth(month);
-                    showWrappedSheet(context, controller: ctrl, stats: stats);
-                  },
                 ),
               ],
             ),
             const SizedBox(height: 16),
 
-            // Switcher row: < December >   [Month | Year | Cal]
+            // Quiet period switcher + utility icon strip
             Row(
               children: [
                 Expanded(
@@ -131,6 +86,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                     alignment: Alignment.centerLeft,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
                       child: PacePeriodSwitcher(
                         label: periodLabel,
                         onPrev: () => _mode == 1
@@ -145,16 +101,67 @@ class _SummaryScreenState extends State<SummaryScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                PaceSegmentedToggle(
-                  options: const ['Month', 'Year', 'Cal'],
-                  selectedIndex: _mode,
-                  compact: true,
-                  onChanged: (idx) => setState(() => _mode = idx),
+                const SizedBox(width: 4),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  tooltip: 'Personal CPI',
+                  icon: Icon(Icons.show_chart_rounded, size: 19, color: c.muted),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => PersonalCpiScreen(controller: ctrl),
+                      ),
+                    );
+                  },
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  tooltip: 'Receipt line-item split',
+                  icon: Icon(Icons.receipt_long_outlined,
+                      size: 18, color: c.muted),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    showReceiptSplitSheet(context, controller: ctrl);
+                  },
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  tooltip: 'Subscription radar',
+                  icon: Icon(Icons.radar_rounded, size: 19, color: c.muted),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => SubscriptionsScreen(controller: ctrl),
+                      ),
+                    );
+                  },
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  tooltip: 'Share recap card',
+                  icon: Icon(Icons.auto_awesome_outlined,
+                      size: 19, color: c.sage),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    final stats = _mode == 1
+                        ? ctrl.wrappedStatsForYear(month.year)
+                        : ctrl.wrappedStatsForMonth(month);
+                    showWrappedSheet(context, controller: ctrl, stats: stats);
+                  },
                 ),
               ],
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 18),
 
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 240),
@@ -179,192 +186,133 @@ class _SummaryScreenState extends State<SummaryScreen> {
     final spent = ctrl.monthSpent;
     final remaining = budget - spent;
     final isOver = remaining < -0.004;
-    final pct = budget > 0 ? (spent / budget * 100).round() : 0;
-    final spentMap = ctrl.categorySpentMap(ctrl.selectedMonth);
-    final maxVal = ctrl.categories.fold<double>(
+    final forecast = ctrl.forecastForMonth(ctrl.selectedMonth);
+    final projSave = forecast.projectedMonthEndBalance;
+    final onPace = projSave >= -0.004;
+    final yearPoints = ctrl.yearlyOverview(ctrl.selectedMonth.year);
+    final maxMonthSpent = yearPoints.fold<double>(
       1.0,
-      (m, cat) => math.max(m, math.max(spentMap[cat.id] ?? 0, cat.monthlyLimit)),
+      (m, p) => math.max(m, p.spent),
     );
-    final top = ctrl.topCategory;
 
     return Column(
       key: const ValueKey('month_view'),
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Calm sage (or blush) hero card
-        PaceCard(
-          color: isOver ? c.dangerMist : c.sageMist,
-          borderColor: Colors.transparent,
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
-          child: SizedBox(
-            width: double.infinity,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  isOver
-                      ? '${ctrl.formatMoney(remaining.abs())} over'
-                      : '${ctrl.formatMoney(remaining)} left',
-                  style: PaceTheme.tabular(
-                    t.headlineMedium!.copyWith(
-                      fontSize: 30,
-                      color: isOver ? c.danger : c.ink,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  isOver
-                      ? 'Over budget · $pct% spent'
-                      : 'Under budget · $pct% spent',
-                  style: t.bodyMedium?.copyWith(
-                    color: isOver ? c.danger : c.sage,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
+        // Cardless showcase hero: soft mint pill + bold spent figure
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: onPace ? PaceTheme.mintMist(c.isDark) : c.dangerMist,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            isOver
+                ? 'Over budget · ${ctrl.displayMoney(remaining.abs())}'
+                : (onPace
+                    ? 'On pace · Save ${ctrl.displayMoney(projSave > 0 ? projSave : remaining)}'
+                    : 'Above pace · ${ctrl.displayMoney(projSave.abs())}'),
+            style: PaceTheme.tabular(
+              TextStyle(
+                fontFamily: PaceTheme.fontFamily,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: onPace ? PaceTheme.mint(c.isDark) : c.danger,
+              ),
             ),
           ),
         ),
-        const SizedBox(height: 16),
-
-        // Scrubbable Cumulative Pace Chart (Expected vs. Actual)
-        _PaceCurveCard(controller: ctrl, month: ctrl.selectedMonth),
-        const SizedBox(height: 16),
-
-        // Money Flow Sankey Ribbon Card
-        _MoneyFlowSankeyCard(controller: ctrl, month: ctrl.selectedMonth),
-        const SizedBox(height: 16),
-
-        // Clean pastel horizontal bar chart (no gridlines, no clutter)
-        PaceCard(
-          padding: const EdgeInsets.fromLTRB(22, 22, 22, 22),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('BY CATEGORY', style: t.labelSmall),
-              const SizedBox(height: 18),
-              if (ctrl.categories.isEmpty)
-                Text('Add categories to see your breakdown.', style: t.bodySmall)
-              else
-                ...List.generate(ctrl.categories.length, (i) {
-                  final cat = ctrl.categories[i];
-                  final val = spentMap[cat.id] ?? 0;
-                  final ratio = maxVal > 0 ? val / maxVal : 0.0;
-                  final isCatOver =
-                      cat.monthlyLimit > 0 && val > cat.monthlyLimit;
-                  return Padding(
-                    padding: EdgeInsets.only(
-                      bottom: i == ctrl.categories.length - 1 ? 0 : 16,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                cat.name,
-                                style: t.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w500,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            Text(
-                              ctrl.formatMoney(val),
-                              style: PaceTheme.tabular(
-                                TextStyle(
-                                  fontFamily: PaceTheme.fontFamily,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: isCatOver ? c.danger : c.ink,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        PaceProgressBar(
-                          progress: ratio,
-                          color: isCatOver
-                              ? c.danger
-                              : cat.swatch.accent(c.isDark),
-                          trackColor: c.surfaceSubtle,
-                          height: 10,
-                        ),
-                      ],
-                    ),
-                  );
-                }),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // Two calm side-by-side metric tiles (equal height)
-        IntrinsicHeight(
+        const SizedBox(height: 12),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: [
-              Expanded(
-                child: PaceCard(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('AVG / DAY', style: t.labelSmall),
-                      const SizedBox(height: 8),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          ctrl.formatMoney(ctrl.avgDailySpend),
-                          maxLines: 1,
-                          style: PaceTheme.tabular(
-                            t.titleMedium!.copyWith(fontSize: 18),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+              Text(
+                ctrl.displayMoney(spent),
+                maxLines: 1,
+                style: PaceTheme.tabular(
+                  t.displayLarge!.copyWith(fontSize: 38, letterSpacing: -1.6),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: PaceCard(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('TOP CATEGORY', style: t.labelSmall),
-                      const SizedBox(height: 8),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          top != null
-                              ? '${top.key.name.split(' ').first} · ${ctrl.formatMoney(top.value)}'
-                              : '—',
-                          maxLines: 1,
-                          style: PaceTheme.tabular(
-                            t.titleMedium!.copyWith(fontSize: 16),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              const SizedBox(width: 8),
+              Text(
+                'spent',
+                maxLines: 1,
+                style: t.bodyLarge?.copyWith(color: c.muted),
               ),
             ],
           ),
         ),
         const SizedBox(height: 16),
 
-        // Merchant Memory Card
+        // Signature full-width continuous bezier Cumulative Pace Curve
+        _PaceCurveCard(controller: ctrl, month: ctrl.selectedMonth),
+        const SizedBox(height: 22),
+
+        // Slim 12-bar vertical capsule month strip (J F M A M J J A S O N D)
+        SizedBox(
+          height: 78,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: yearPoints.map((p) {
+              final active = p.month == ctrl.selectedMonth.month;
+              final ratio =
+                  maxMonthSpent > 0 ? (p.spent / maxMonthSpent).clamp(0.0, 1.0) : 0.0;
+              final h = p.spent <= 0 ? 18.0 : math.max(18.0, 52.0 * ratio);
+              final letter =
+                  DateFormat('MMMM').format(DateTime(ctrl.selectedMonth.year, p.month))[0];
+              return Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    ctrl.setMonth(DateTime(ctrl.selectedMonth.year, p.month, 1));
+                  },
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 300),
+                        width: 8,
+                        height: h,
+                        decoration: BoxDecoration(
+                          color: active
+                              ? c.ink
+                              : (c.isDark
+                                  ? const Color(0xFF23252C)
+                                  : const Color(0xFFE5E7EB)),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        letter,
+                        style: TextStyle(
+                          fontFamily: PaceTheme.fontFamily,
+                          fontSize: 10.5,
+                          fontWeight:
+                              active ? FontWeight.w700 : FontWeight.w500,
+                          color: active ? c.ink : c.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+        const SizedBox(height: 28),
+
+        // Borderless Top Merchants list directly on canvas
         _MerchantMemoryCard(controller: ctrl),
+        const SizedBox(height: 22),
+
+        // Money Flow Sankey Ribbon Card (tucked cleanly below the fold)
+        _MoneyFlowSankeyCard(controller: ctrl, month: ctrl.selectedMonth),
       ],
     );
   }
@@ -835,6 +783,60 @@ class _SummaryScreenState extends State<SummaryScreen> {
   }
 }
 
+/// Minimal text switcher (`Month · Year · Cal`) matching the Stats showcase.
+class _StatsModeTextSwitcher extends StatelessWidget {
+  const _StatsModeTextSwitcher({
+    required this.selectedIndex,
+    required this.onChanged,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pace;
+    const labels = ['Month', 'Year', 'Cal'];
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: List.generate(labels.length, (i) {
+        final active = i == selectedIndex;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (i > 0)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Text(
+                  '·',
+                  style: TextStyle(
+                    color: c.muted.withValues(alpha: 0.5),
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            GestureDetector(
+              onTap: () {
+                if (i != selectedIndex) HapticFeedback.selectionClick();
+                onChanged(i);
+              },
+              child: Text(
+                labels[i],
+                style: TextStyle(
+                  fontFamily: PaceTheme.fontFamily,
+                  fontSize: 13,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                  color: active ? c.ink : c.muted,
+                ),
+              ),
+            ),
+          ],
+        );
+      }),
+    );
+  }
+}
+
 /// Interactive scrubbable cumulative Expected-vs-Actual spending curve.
 class _PaceCurveCard extends StatefulWidget {
   const _PaceCurveCard({required this.controller, required this.month});
@@ -868,83 +870,67 @@ class _PaceCurveCardState extends State<_PaceCurveCard> {
     final delta = active.idealCumulative - active.actualCumulative;
     final ahead = delta >= -0.004;
 
-    return PaceCard(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text('PACE CURVE', style: t.labelSmall),
-              const Spacer(),
-              Text(
-                DateFormat('MMM d').format(active.date),
-                style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Text(
-                ctrl.displayMoney(active.actualCumulative),
-                style: PaceTheme.tabular(t.titleMedium!),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  ahead
-                      ? '${ctrl.displayMoney(delta)} under pace'
-                      : '${ctrl.displayMoney(delta.abs())} ahead of pace',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: t.bodySmall?.copyWith(
-                    color: ahead ? c.sage : c.danger,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth;
-              void updateScrub(double dx) {
-                final ratio = (dx / width).clamp(0.0, 1.0);
-                final idx = (ratio * (points.length - 1)).round();
-                if (idx != _scrubIdx) {
-                  HapticFeedback.selectionClick();
-                  setState(() => _scrubIdx = idx);
-                }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            void updateScrub(double dx) {
+              final ratio = (dx / width).clamp(0.0, 1.0);
+              final idx = (ratio * (points.length - 1)).round();
+              if (idx != _scrubIdx) {
+                HapticFeedback.selectionClick();
+                setState(() => _scrubIdx = idx);
               }
+            }
 
-              return GestureDetector(
-                onHorizontalDragStart: (d) => updateScrub(d.localPosition.dx),
-                onHorizontalDragUpdate: (d) => updateScrub(d.localPosition.dx),
-                onHorizontalDragEnd: (_) => setState(() => _scrubIdx = null),
-                onTapDown: (d) => updateScrub(d.localPosition.dx),
-                onTapUp: (_) => setState(() => _scrubIdx = null),
-                child: SizedBox(
-                  height: 112,
-                  width: width,
-                  child: CustomPaint(
-                    painter: _PaceCurvePainter(
-                      points: points,
-                      maxY: maxY * 1.08,
-                      activeIndex: activeIdx,
-                      idealColor: c.muted.withValues(alpha: 0.4),
-                      actualColor: ahead ? c.sage : c.danger,
-                      fillColor: (ahead ? c.sage : c.danger).withValues(alpha: 0.14),
-                      dotBorderColor: c.surface,
-                    ),
+            return GestureDetector(
+              onHorizontalDragStart: (d) => updateScrub(d.localPosition.dx),
+              onHorizontalDragUpdate: (d) => updateScrub(d.localPosition.dx),
+              onHorizontalDragEnd: (_) => setState(() => _scrubIdx = null),
+              onTapDown: (d) => updateScrub(d.localPosition.dx),
+              onTapUp: (_) => setState(() => _scrubIdx = null),
+              child: SizedBox(
+                height: 158,
+                width: width,
+                child: CustomPaint(
+                  painter: _PaceCurvePainter(
+                    points: points,
+                    maxY: maxY * 1.12,
+                    activeIndex: activeIdx,
+                    idealColor: c.muted.withValues(alpha: 0.35),
+                    actualColor: ahead ? c.sage : c.danger,
+                    fillColor: (ahead ? c.sage : c.danger)
+                        .withValues(alpha: c.isDark ? 0.24 : 0.16),
+                    dotBorderColor: c.background,
                   ),
                 ),
-              );
-            },
-          ),
-        ],
-      ),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Text(
+              DateFormat('MMM d').format(active.date),
+              style: t.bodySmall?.copyWith(fontSize: 11.5),
+            ),
+            const Spacer(),
+            Text(
+              ahead
+                  ? '${ctrl.displayMoney(delta)} under pace'
+                  : '${ctrl.displayMoney(delta.abs())} ahead of pace',
+              style: t.bodySmall?.copyWith(
+                fontSize: 11.5,
+                color: ahead ? PaceTheme.mint(c.isDark) : c.danger,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -1186,96 +1172,82 @@ class _MerchantMemoryCard extends StatelessWidget {
     final merchants = controller.merchantMemory.take(5).toList();
     if (merchants.isEmpty) return const SizedBox.shrink();
 
-    return PaceCard(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('MERCHANT MEMORY', style: t.labelSmall),
-          const SizedBox(height: 12),
-          ...List.generate(merchants.length, (i) {
-            final m = merchants[i];
-            final cat = controller.categoryById(m.categoryId);
-            return Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Row(
-                    children: [
-                      PaceCategoryBadge(
-                        category: cat,
-                        size: 32,
-                        iconSize: 16,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    m.title,
-                                    style: t.bodyLarge?.copyWith(fontSize: 14),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('TOP MERCHANTS', style: t.labelSmall),
+        const SizedBox(height: 10),
+        ...List.generate(merchants.length, (i) {
+          final m = merchants[i];
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  m.title,
+                                  style: t.bodyLarge?.copyWith(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (m.priceHikeDelta > 0.05) ...[
+                                const SizedBox(width: 6),
+                                Text(
+                                  '+${controller.displayMoney(m.priceHikeDelta)}',
+                                  style: PaceTheme.tabular(
+                                    TextStyle(
+                                      fontFamily: PaceTheme.fontFamily,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: c.danger,
+                                    ),
                                   ),
                                 ),
-                                if (m.priceHikeDelta > 0.05) ...[
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: c.dangerMist,
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      '+${controller.displayMoney(m.priceHikeDelta)}',
-                                      style: PaceTheme.tabular(
-                                        TextStyle(
-                                          fontFamily: PaceTheme.fontFamily,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w700,
-                                          color: c.danger,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
                               ],
-                            ),
-                            Text(
-                              '${m.visitCount} ${m.visitCount == 1 ? 'visit' : 'visits'} · avg ${controller.displayMoney(m.averageAmount)}',
-                              style: t.bodySmall?.copyWith(fontSize: 11.5),
-                            ),
-                          ],
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${m.visitCount} ${m.visitCount == 1 ? 'visit' : 'visits'}',
+                            style: t.bodySmall?.copyWith(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      controller.displayMoney(
+                        m.thisMonthTotal > 0
+                            ? m.thisMonthTotal
+                            : m.lifetimeTotal,
+                      ),
+                      style: PaceTheme.tabular(
+                        t.titleSmall!.copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        controller.displayMoney(
-                          m.thisMonthTotal > 0
-                              ? m.thisMonthTotal
-                              : m.lifetimeTotal,
-                        ),
-                        style: PaceTheme.tabular(
-                          t.titleSmall!.copyWith(fontSize: 13.5),
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                if (i != merchants.length - 1)
-                  Divider(height: 1, indent: 44, color: c.divider),
-              ],
-            );
-          }),
-        ],
-      ),
+              ),
+              if (i != merchants.length - 1) Divider(height: 1, color: c.divider),
+            ],
+          );
+        }),
+      ],
     );
   }
 }
@@ -1350,7 +1322,16 @@ class _PaceCurvePainter extends CustomPainter {
     fillPath.lineTo(xFor(lastRealIdx), h);
     fillPath.close();
 
-    canvas.drawPath(fillPath, Paint()..color = fillColor);
+    // Gradient fill beneath smooth bezier pace curve
+    final gradient = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        fillColor,
+        fillColor.withValues(alpha: 0.0),
+      ],
+    ).createShader(Rect.fromLTWH(0, 0, w, h));
+    canvas.drawPath(fillPath, Paint()..shader = gradient);
     canvas.drawPath(
       actualPath,
       Paint()

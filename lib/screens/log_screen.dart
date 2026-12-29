@@ -12,10 +12,12 @@ class LogScreen extends StatefulWidget {
     super.key,
     required this.controller,
     this.initialCategoryId,
+    this.showBackButton = false,
   });
 
   final PaceController controller;
   final String? initialCategoryId;
+  final bool showBackButton;
 
   @override
   State<LogScreen> createState() => _LogScreenState();
@@ -96,6 +98,21 @@ class _LogScreenState extends State<LogScreen> {
                   children: [
                     Row(
                       children: [
+                        if (widget.showBackButton) ...[
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                                minWidth: 32, minHeight: 32),
+                            icon: Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              size: 18,
+                              color: c.ink,
+                            ),
+                            onPressed: () => Navigator.pop(context),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
                         Text('Log', style: t.headlineMedium),
                         const Spacer(),
                         if (!_allTime)

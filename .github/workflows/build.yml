@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feat/v2-ui-redesign ]
     tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
@@ -60,14 +60,14 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           flutter build apk --release --split-per-abi \
-            --build-name="1.6.${{ github.run_number }}" \
+            --build-name="2.0.0-preview.${{ github.run_number }}" \
             --build-number="${{ github.run_number }}"
 
       - name: Prepare APK artifacts
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/Pace-v1.6.${{ github.run_number }}-arm64-v8a.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/Pace-v1.6.${{ github.run_number }}-armeabi-v7a.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/Pace-v2.0-preview.${{ github.run_number }}-arm64-v8a.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/Pace-v2.0-preview.${{ github.run_number }}-armeabi-v7a.apk
           ls -lh dist/
 
       - name: Upload APK artifacts
@@ -78,17 +78,21 @@ jobs:
           retention-days: 90
 
       - name: Publish GitHub Release
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/v2-ui-redesign' || startsWith(github.ref, 'refs/tags/v'))
         uses: softprops/action-gh-release@v3.1.1
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v1.6.{0}', github.run_number) }}
-          name: Pace v1.6.${{ github.run_number }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || (github.ref == 'refs/heads/feat/v2-ui-redesign' && format('v2.0.0-preview.{0}', github.run_number) || format('v2.0.{0}', github.run_number)) }}
+          name: ${{ github.ref == 'refs/heads/feat/v2-ui-redesign' && format('Pace v2.0 UI Preview ({0})', github.run_number) || format('Pace v2.0.{0}', github.run_number) }}
+          prerelease: ${{ github.ref == 'refs/heads/feat/v2-ui-redesign' }}
+          make_latest: ${{ github.ref != 'refs/heads/feat/v2-ui-redesign' }}
           files: dist/*.apk
           generate_release_notes: true
-          make_latest: true
           body: |
-            Automated Android release build for **Pace v1.6** — Time-Machine day scrubber, Dial Haptics & sound ticks, No-Buy Challenge Arena, Offline Geofenced Smart Places, Receipt Line-Item Splitter, Personal CPI Inflation Tracker, Watch complication preview + 2×1 Mini Dot Ring widget, Zero-Decision Auto-Budget, Multi-Profile Household Ledgers, and 5-concept Custom App Icon Switcher.
+            Preview build from branch **`feat/v2-ui-redesign`** (`main` remains untouched on stable v1.6.10).
 
-            **Which APK to install?**
-            - Most phones (2018+): **`arm64-v8a`** (smallest & fastest)
-            - Older 32-bit Android phones: **`armeabi-v7a`**
+            - **Pure Daylight White & True OLED Black (`#000000`)** with surgical Royal/Cornflower Indigo accent
+            - **Today-first `$82 safe to spend today` hero** + horizontal capsule balance bar with dashed ideal-pace tick
+            - **Centered 3-destination floating pill dock** (`Home`, `Plan`, `Stats`) + rounded-square `+` button
+            - **Tactile Envelope cards** in `Plan`, **cumulative bezier Pace Curve** + 12-bar strip + borderless Top Merchants in `Stats`
+            - **Detached floating `Quick Add` sheet** with live `Save $amount` button
+            - Keeps 100% of v1.6 features and SQLite data intact!

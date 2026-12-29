@@ -176,7 +176,6 @@ class PaceShell extends StatefulWidget {
 
 class _PaceShellState extends State<PaceShell> {
   int _tab = 0;
-  String? _logFilterCategoryId;
   bool _sheetOpen = false;
 
   @override
@@ -304,10 +303,15 @@ class _PaceShellState extends State<PaceShell> {
   }
 
   void _openLog(String? categoryId) {
-    setState(() {
-      _logFilterCategoryId = categoryId;
-      _tab = 2;
-    });
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LogScreen(
+          controller: widget.controller,
+          initialCategoryId: categoryId,
+          showBackButton: true,
+        ),
+      ),
+    );
   }
 
   @override
@@ -321,16 +325,19 @@ class _PaceShellState extends State<PaceShell> {
         onOpenLogForCategory: _openLog,
         onAddExpense: _openAddExpense,
       ),
-      BudgetsScreen(controller: widget.controller),
-      LogScreen(
+      BudgetsScreen(
         controller: widget.controller,
-        initialCategoryId: _logFilterCategoryId,
+        onOpenLog: () => _openLog(null),
       ),
-      SummaryScreen(controller: widget.controller),
+      SummaryScreen(
+        controller: widget.controller,
+        onOpenLog: () => _openLog(null),
+      ),
     ];
 
     return Scaffold(
       backgroundColor: c.background,
+      extendBody: true,
       body: AnimatedSwitcher(
         duration: const Duration(milliseconds: 220),
         switchInCurve: Curves.easeOutCubic,
@@ -344,36 +351,12 @@ class _PaceShellState extends State<PaceShell> {
           child: screens[_tab],
         ),
       ),
-      floatingActionButton: GestureDetector(
-        onLongPress: () {
-          HapticFeedback.heavyImpact();
-          _openQuickAdd();
-        },
-        child: FloatingActionButton(
-          onPressed: () {
-            HapticFeedback.mediumImpact();
-            _openAddExpense();
-          },
-          tooltip: 'Add expense (hold for quick add)',
-          elevation: c.isDark ? 0 : 2,
-          highlightElevation: 4,
-          backgroundColor: c.isDark ? c.sage : c.ink,
-          foregroundColor: c.isDark ? const Color(0xFF141715) : c.background,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: const Icon(Icons.add_rounded, size: 28),
-        ),
-      ),
       bottomNavigationBar: PaceBottomBar(
         currentIndex: _tab,
+        onAdd: _openAddExpense,
+        onLongPressAdd: _openQuickAdd,
         onTap: (index) {
-          setState(() {
-            if (index == 2 && _tab != 2) {
-              _logFilterCategoryId = null;
-            }
-            _tab = index;
-          });
+          setState(() => _tab = index);
         },
       ),
     );

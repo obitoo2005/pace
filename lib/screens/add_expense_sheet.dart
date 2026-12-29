@@ -603,11 +603,31 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
     final mathEval = _hasMathOp ? MathExpressionEvaluator.evaluate(_rawAmount) : null;
 
     return Padding(
-      padding: EdgeInsets.only(top: isCompactH ? 24 : 42, bottom: bottomInset),
+      padding: EdgeInsets.fromLTRB(
+        12,
+        isCompactH ? 24 : 42,
+        12,
+        bottomInset > 0
+            ? bottomInset + 8
+            : (bottomSafe > 0 ? bottomSafe + 10 : 14),
+      ),
       child: Container(
         decoration: BoxDecoration(
-          color: c.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          color: c.isDark ? c.surface : const Color(0xFFFFFFFF),
+          borderRadius: BorderRadius.circular(32),
+          border: Border.all(
+            color: c.isDark ? c.border : const Color(0xFFE6E8EC),
+            width: 0.9,
+          ),
+          boxShadow: c.isDark
+              ? null
+              : [
+                  BoxShadow(
+                    color: const Color(0xFF0F1012).withValues(alpha: 0.12),
+                    blurRadius: 32,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -841,22 +861,14 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                           vertical: 9,
                         ),
                         decoration: BoxDecoration(
-                          color: cat.swatch.tint(c.isDark),
+                          color: selected
+                              ? (c.isDark ? const Color(0xFFF5F6F8) : c.ink)
+                              : (c.isDark ? c.surfaceSubtle : c.surface),
                           borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: selected ? c.ink : Colors.transparent,
-                            width: 1.4,
-                          ),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(
-                              cat.icon,
-                              size: 16,
-                              color: cat.swatch.accent(c.isDark),
-                            ),
-                            const SizedBox(width: 6),
                             Text(
                               cat.name.split(' ').first,
                               style: TextStyle(
@@ -865,7 +877,11 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                                 fontWeight: selected
                                     ? FontWeight.w600
                                     : FontWeight.w500,
-                                color: c.ink,
+                                color: selected
+                                    ? (c.isDark
+                                        ? const Color(0xFF000000)
+                                        : Colors.white)
+                                    : c.ink,
                               ),
                             ),
                           ],
@@ -1124,31 +1140,30 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
 
             // Save button
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                22,
-                0,
-                22,
-                bottomInset > 0 ? 12 : (bottomSafe > 0 ? bottomSafe + 10 : 18),
-              ),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
               child: SizedBox(
                 width: double.infinity,
                 height: 52,
                 child: FilledButton(
                   onPressed: _parsedAmount > 0 ? _save : null,
                   style: FilledButton.styleFrom(
-                    backgroundColor: c.ink,
+                    backgroundColor: c.isDark ? const Color(0xFFF5F6F8) : c.ink,
                     disabledBackgroundColor: c.surfaceSubtle,
-                    foregroundColor: c.background,
+                    foregroundColor: c.isDark ? const Color(0xFF000000) : Colors.white,
                     disabledForegroundColor: c.muted,
                     shape: const StadiumBorder(),
                     elevation: 0,
                   ),
                   child: Text(
-                    widget.editing != null ? 'Update' : 'Save',
-                    style: const TextStyle(
-                      fontFamily: PaceTheme.fontFamily,
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w600,
+                    _parsedAmount > 0
+                        ? '${widget.editing != null ? 'Update' : 'Save'} ${widget.controller.formatMoney(_parsedAmount, overrideCurrencyCode: cur.code)}'
+                        : (widget.editing != null ? 'Update' : 'Save'),
+                    style: PaceTheme.tabular(
+                      const TextStyle(
+                        fontFamily: PaceTheme.fontFamily,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),

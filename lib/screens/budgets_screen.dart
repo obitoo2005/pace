@@ -14,9 +14,14 @@ import 'subscriptions_screen.dart';
 import 'wallets_screen.dart';
 
 class BudgetsScreen extends StatelessWidget {
-  const BudgetsScreen({super.key, required this.controller});
+  const BudgetsScreen({
+    super.key,
+    required this.controller,
+    this.onOpenLog,
+  });
 
   final PaceController controller;
+  final VoidCallback? onOpenLog;
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +30,9 @@ class BudgetsScreen extends StatelessWidget {
     final categories = controller.categories;
     final spentTotal = controller.monthSpent;
     final budgetTotal = controller.monthBudget;
+    final recurringTotal = controller.recurringRules
+        .where((r) => r.active && !r.isIncome)
+        .fold(0.0, (s, r) => s + r.amount);
 
     return Scaffold(
       backgroundColor: c.background,
@@ -36,16 +44,16 @@ class BudgetsScreen extends StatelessWidget {
           ),
           padding: EdgeInsets.fromLTRB(
             24,
-            20,
+            18,
             24,
-            PaceBottomBar.clearanceFor(context) + 18,
+            PaceBottomBar.clearanceFor(context) + 14,
           ),
           children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
               children: [
-                Text('Budgets', style: t.headlineMedium),
+                Text('Plan', style: t.headlineMedium),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Align(
@@ -53,9 +61,9 @@ class BudgetsScreen extends StatelessWidget {
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        '${controller.formatMoney(spentTotal)} of ${controller.formatMoney(budgetTotal)}',
+                        '${controller.formatMoney(spentTotal)} / ${controller.formatMoney(budgetTotal)}',
                         style: PaceTheme.tabular(
-                          t.bodySmall!.copyWith(fontSize: 13),
+                          t.bodySmall!.copyWith(fontSize: 13.5),
                         ),
                         maxLines: 1,
                       ),
@@ -77,7 +85,8 @@ class BudgetsScreen extends StatelessWidget {
                 ),
               )
             else
-              ...categories.map((cat) {
+              ...List.generate(categories.length, (i) {
+                final cat = categories[i];
                 final spent = controller.spentForCategory(cat.id);
                 final left = cat.monthlyLimit - spent;
                 final isOver = left < -0.004;
@@ -86,50 +95,34 @@ class BudgetsScreen extends StatelessWidget {
                 final isNear = !isOver && pct >= 0.85;
                 final barColor = isOver
                     ? c.danger
-                    : (isNear ? c.amber : cat.swatch.accent(c.isDark));
+                    : (isNear
+                        ? c.amber
+                        : (i == 1 ? c.sage : c.ink));
                 return Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
+                  padding: const EdgeInsets.only(bottom: 12),
                   child: PaceCard(
-                    padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
-                    borderColor: isNear
-                        ? c.amber.withValues(alpha: 0.4)
-                        : (isOver ? c.danger.withValues(alpha: 0.35) : null),
+                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                    radius: 22,
+                    borderColor: isOver
+                        ? c.danger.withValues(alpha: 0.35)
+                        : null,
                     onTap: () => _openCategoryEditor(context, cat),
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
                           children: [
-                            PaceCategoryBadge(
-                              category: cat,
-                              size: 38,
-                              iconSize: 19,
-                            ),
-                            const SizedBox(width: 14),
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    cat.name,
-                                    style: t.titleMedium?.copyWith(
-                                      fontSize: 15,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    isNear
-                                        ? '${controller.formatMoney(spent)} / ${controller.formatMoney(cat.monthlyLimit)} · Near limit'
-                                        : '${controller.formatMoney(spent)} / ${controller.formatMoney(cat.monthlyLimit)}',
-                                    style: PaceTheme.tabular(
-                                      t.bodySmall!.copyWith(
-                                        fontSize: 12.5,
-                                        color: isNear ? c.amber : c.muted,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                              child: Text(
+                                cat.name,
+                                style: t.titleMedium?.copyWith(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                             const SizedBox(width: 10),
@@ -140,7 +133,7 @@ class BudgetsScreen extends StatelessWidget {
                               style: PaceTheme.tabular(
                                 TextStyle(
                                   fontFamily: PaceTheme.fontFamily,
-                                  fontSize: 14,
+                                  fontSize: 14.5,
                                   fontWeight: FontWeight.w600,
                                   color: isOver
                                       ? c.danger
@@ -150,11 +143,24 @@ class BudgetsScreen extends StatelessWidget {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 3),
+                        Text(
+                          isNear
+                              ? '${controller.formatMoney(spent)} of ${controller.formatMoney(cat.monthlyLimit)} · Near limit'
+                              : '${controller.formatMoney(spent)} of ${controller.formatMoney(cat.monthlyLimit)}',
+                          style: PaceTheme.tabular(
+                            t.bodySmall!.copyWith(
+                              fontSize: 12,
+                              color: isNear ? c.amber : c.muted,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
                         PaceProgressBar(
                           progress: pct,
                           color: barColor,
-                          height: 6,
+                          trackColor: c.ringTrack,
+                          height: 5,
                         ),
                       ],
                     ),
@@ -163,30 +169,17 @@ class BudgetsScreen extends StatelessWidget {
               }),
 
             const SizedBox(height: 6),
-            Center(
-              child: Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                alignment: WrapAlignment.center,
-                children: [
-                  TextButton.icon(
-                    onPressed: () => _openCategoryEditor(context, null),
-                    icon: Icon(Icons.add_rounded, size: 19, color: c.ink),
-                    label: Text(
-                      'Add category',
-                      style: t.titleSmall?.copyWith(color: c.ink),
+            // Primary showcase side-by-side summary pills
+            Row(
+              children: [
+                Expanded(
+                  child: PaceCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 13,
                     ),
-                    style: TextButton.styleFrom(
-                      backgroundColor: c.surfaceSubtle,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 12,
-                      ),
-                      shape: const StadiumBorder(),
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: () {
+                    radius: 999,
+                    onTap: () {
                       HapticFeedback.selectionClick();
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -195,22 +188,29 @@ class BudgetsScreen extends StatelessWidget {
                         ),
                       );
                     },
-                    icon: Icon(Icons.autorenew_rounded, size: 18, color: c.sage),
-                    label: Text(
-                      'Recurring',
-                      style: t.titleSmall?.copyWith(color: c.sage),
-                    ),
-                    style: TextButton.styleFrom(
-                      backgroundColor: c.sageMist,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 12,
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Recurring · ${controller.formatMoney(recurringTotal)}/mo',
+                          maxLines: 1,
+                          style: PaceTheme.tabular(
+                            t.titleSmall!.copyWith(fontSize: 13),
+                          ),
+                        ),
                       ),
-                      shape: const StadiumBorder(),
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: () {
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: PaceCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 13,
+                    ),
+                    radius: 999,
+                    onTap: () {
                       HapticFeedback.selectionClick();
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -218,140 +218,88 @@ class BudgetsScreen extends StatelessWidget {
                         ),
                       );
                     },
-                    icon: Icon(Icons.savings_outlined, size: 18, color: c.ink),
-                    label: Text(
-                      'Goals',
-                      style: t.titleSmall?.copyWith(color: c.ink),
-                    ),
-                    style: TextButton.styleFrom(
-                      backgroundColor: c.surfaceSubtle,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 12,
-                      ),
-                      shape: const StadiumBorder(),
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              SubscriptionsScreen(controller: controller),
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Goals · ${controller.savingsGoals.length} active',
+                          maxLines: 1,
+                          style: PaceTheme.tabular(
+                            t.titleSmall!.copyWith(fontSize: 13),
+                          ),
                         ),
-                      );
-                    },
-                    icon: Icon(Icons.radar_rounded, size: 18, color: c.ink),
-                    label: Text(
-                      'Radar',
-                      style: t.titleSmall?.copyWith(color: c.ink),
-                    ),
-                    style: TextButton.styleFrom(
-                      backgroundColor: c.surfaceSubtle,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 12,
                       ),
-                      shape: const StadiumBorder(),
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              CoolingOffScreen(controller: controller),
-                        ),
-                      );
-                    },
-                    icon: Icon(Icons.hourglass_bottom_rounded,
-                        size: 18, color: c.amber),
-                    label: Text(
-                      'Vault',
-                      style: t.titleSmall?.copyWith(color: c.amber),
-                    ),
-                    style: TextButton.styleFrom(
-                      backgroundColor: c.amberMist,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 12,
-                      ),
-                      shape: const StadiumBorder(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // Calm secondary tools strip
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                _PlanMiniChip(
+                  icon: Icons.add_rounded,
+                  label: 'Add category',
+                  onTap: () => _openCategoryEditor(context, null),
+                ),
+                _PlanMiniChip(
+                  icon: Icons.auto_fix_high_rounded,
+                  label: 'Auto-tune',
+                  accent: true,
+                  onTap: () => showAutoBudgetSheet(
+                    context,
+                    controller: controller,
+                  ),
+                ),
+                _PlanMiniChip(
+                  icon: Icons.radar_rounded,
+                  label: 'Radar',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          SubscriptionsScreen(controller: controller),
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              WalletsScreen(controller: controller),
-                        ),
-                      );
-                    },
-                    icon: Icon(Icons.account_balance_wallet_outlined,
-                        size: 18, color: c.ink),
-                    label: Text(
-                      'Wallets',
-                      style: t.titleSmall?.copyWith(color: c.ink),
-                    ),
-                    style: TextButton.styleFrom(
-                      backgroundColor: c.surfaceSubtle,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 12,
-                      ),
-                      shape: const StadiumBorder(),
+                ),
+                _PlanMiniChip(
+                  icon: Icons.hourglass_bottom_rounded,
+                  label: 'Vault',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => CoolingOffScreen(controller: controller),
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      showAutoBudgetSheet(context, controller: controller);
-                    },
-                    icon: Icon(Icons.auto_fix_high_rounded,
-                        size: 18, color: c.sage),
-                    label: Text(
-                      'Auto-tune',
-                      style: t.titleSmall?.copyWith(color: c.sage),
-                    ),
-                    style: TextButton.styleFrom(
-                      backgroundColor: c.sageMist,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 12,
-                      ),
-                      shape: const StadiumBorder(),
+                ),
+                _PlanMiniChip(
+                  icon: Icons.account_balance_wallet_outlined,
+                  label: 'Wallets',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => WalletsScreen(controller: controller),
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              ChallengesScreen(controller: controller),
-                        ),
-                      );
-                    },
-                    icon: Icon(Icons.bolt_rounded, size: 18, color: c.ink),
-                    label: Text(
-                      'Challenges',
-                      style: t.titleSmall?.copyWith(color: c.ink),
-                    ),
-                    style: TextButton.styleFrom(
-                      backgroundColor: c.surfaceSubtle,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 12,
-                      ),
-                      shape: const StadiumBorder(),
+                ),
+                _PlanMiniChip(
+                  icon: Icons.bolt_rounded,
+                  label: 'Challenges',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ChallengesScreen(controller: controller),
                     ),
                   ),
-                ],
-              ),
+                ),
+                if (onOpenLog != null)
+                  _PlanMiniChip(
+                    icon: Icons.receipt_long_outlined,
+                    label: 'All entries',
+                    onTap: onOpenLog!,
+                  ),
+              ],
             ),
 
             if (controller.savingsGoals.isNotEmpty) ...[
@@ -469,6 +417,55 @@ class BudgetsScreen extends StatelessWidget {
       builder: (_) => _CategoryEditorSheet(
         controller: controller,
         editing: editing,
+      ),
+    );
+  }
+}
+
+class _PlanMiniChip extends StatelessWidget {
+  const _PlanMiniChip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.accent = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pace;
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+        decoration: BoxDecoration(
+          color: accent ? c.sageMist : c.surface,
+          borderRadius: BorderRadius.circular(999),
+          border: c.isDark ? Border.all(color: c.border, width: 0.7) : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: accent ? c.sage : c.muted),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontFamily: PaceTheme.fontFamily,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: accent ? c.sage : c.ink,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

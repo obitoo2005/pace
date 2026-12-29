@@ -283,9 +283,9 @@ void main() {
     await tester.pumpWidget(PaceApp(controller: ctrl));
     await tester.pumpAndSettle();
 
-    expect(find.text('December'), findsOneWidget);
-    expect(find.text('\$820'), findsOneWidget);
-    expect(find.text('\$82 / day · 10 days left'), findsOneWidget);
+    expect(find.text('DEC 2026'), findsOneWidget);
+    expect(find.text('\$82'), findsOneWidget);
+    expect(find.text('safe to spend today'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.add_rounded));
     await tester.pumpAndSettle();
@@ -295,22 +295,30 @@ void main() {
     await tester.tap(find.text('5'));
     await tester.tap(find.text('0'));
     await tester.pump();
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Save \$42.50'));
     await tester.pumpAndSettle();
     expect(ctrl.monthSpent, closeTo(1622.50, 0.01));
 
-    await tester.tap(find.text('Budgets'));
+    await tester.tap(find.text('Plan'));
     await tester.pumpAndSettle();
     expect(find.text('Bills & Rent'), findsOneWidget);
-    expect(find.text('Recurring'), findsOneWidget);
+    expect(find.textContaining('Recurring'), findsOneWidget);
 
-    await tester.tap(find.text('Log'));
+    await tester.scrollUntilVisible(
+      find.text('All entries'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All entries'));
     await tester.pumpAndSettle();
     expect(find.text('Whole Foods'), findsOneWidget);
-
-    await tester.tap(find.text('Summary'));
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
     await tester.pumpAndSettle();
-    expect(find.text('BY CATEGORY'), findsOneWidget);
+
+    await tester.tap(find.text('Stats'));
+    await tester.pumpAndSettle();
+    expect(find.text('TOP MERCHANTS'), findsOneWidget);
 
     await tester.tap(find.text('Year'));
     await tester.pumpAndSettle();
@@ -366,7 +374,7 @@ void main() {
     await tester.pumpWidget(PaceApp(controller: ctrl));
     await tester.pumpAndSettle();
 
-    expect(find.text('December'), findsOneWidget);
+    expect(find.text('DEC 2026'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     // Settings (Theme & Wallpaper colors rows)
@@ -385,19 +393,14 @@ void main() {
     await tester.pumpAndSettle();
 
     // Check remaining tabs at 360dp width
-    await tester.tap(find.text('Budgets'));
+    await tester.tap(find.text('Plan'));
     await tester.pumpAndSettle();
     expect(find.text('Bills & Rent'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Log'));
+    await tester.tap(find.text('Stats'));
     await tester.pumpAndSettle();
-    expect(find.text('Whole Foods'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-
-    await tester.tap(find.text('Summary'));
-    await tester.pumpAndSettle();
-    expect(find.text('AVG / DAY'), findsOneWidget);
+    expect(find.text('TOP MERCHANTS'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     // Add expense sheet on compact height
@@ -515,11 +518,11 @@ void main() {
     await tester.pumpWidget(PaceApp(controller: ctrl));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Budgets'));
+    await tester.tap(find.text('Plan'));
     await tester.pumpAndSettle();
-    expect(find.text('Goals'), findsOneWidget);
+    expect(find.textContaining('Goals'), findsOneWidget);
 
-    await tester.tap(find.text('Goals'));
+    await tester.tap(find.textContaining('Goals'));
     await tester.pumpAndSettle();
     expect(find.text('Trip to Japan'), findsOneWidget);
     expect(find.text('+ Deposit'), findsOneWidget);
@@ -527,7 +530,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Summary'));
+    await tester.tap(find.text('Stats'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cal'));
     await tester.pumpAndSettle();

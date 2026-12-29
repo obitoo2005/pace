@@ -41,84 +41,61 @@ class PaceColors extends ThemeExtension<PaceColors> {
   final bool isDark;
 
   static const light = PaceColors(
-    background: Color(0xFFFAF9F7),
-    surface: Color(0xFFFFFFFF),
-    surfaceSubtle: Color(0xFFF3F1EC),
-    divider: Color(0xFFF0EDE7),
-    border: Color(0xFFEAE6DE),
-    ink: Color(0xFF1F2421),
-    muted: Color(0xFF8A8984),
-    sage: Color(0xFF5E8E75),
-    sageMist: Color(0xFFE4EFE9),
-    amber: Color(0xFFC59438),
-    amberMist: Color(0xFFF5ECD7),
-    danger: Color(0xFFC85F4F),
-    dangerMist: Color(0xFFF7E4E0),
-    ringTrack: Color(0xFFEBE8E1),
-    shadow: Color(0x0D1F2421),
+    background: Color(0xFFFFFFFF),
+    surface: Color(0xFFF5F6F8),
+    surfaceSubtle: Color(0xFFEEEEF1),
+    divider: Color(0xFFECEEF1),
+    border: Color(0xFFE4E6EB),
+    ink: Color(0xFF0F1012),
+    muted: Color(0xFF737780),
+    sage: Color(0xFF2B4EFF),
+    sageMist: Color(0xFFEBEEFF),
+    amber: Color(0xFFC9861F),
+    amberMist: Color(0xFFFCF2E2),
+    danger: Color(0xFFD94A3E),
+    dangerMist: Color(0xFFFDECEA),
+    ringTrack: Color(0xFFECEEF2),
+    shadow: Color(0x140F1012),
     isDark: false,
   );
 
   static const dark = PaceColors(
-    background: Color(0xFF141715),
-    surface: Color(0xFF1C201D),
-    surfaceSubtle: Color(0xFF232824),
-    divider: Color(0xFF262B27),
-    border: Color(0xFF2C332E),
-    ink: Color(0xFFF2F0EB),
-    muted: Color(0xFF939892),
-    sage: Color(0xFF7FB096),
-    sageMist: Color(0xFF203028),
-    amber: Color(0xFFD9AE5B),
-    amberMist: Color(0xFF2F281C),
-    danger: Color(0xFFDC7E6E),
-    dangerMist: Color(0xFF33211E),
-    ringTrack: Color(0xFF262D28),
-    shadow: Color(0x33000000),
+    background: Color(0xFF000000),
+    surface: Color(0xFF141519),
+    surfaceSubtle: Color(0xFF1C1E24),
+    divider: Color(0xFF202229),
+    border: Color(0xFF242730),
+    ink: Color(0xFFF5F6F8),
+    muted: Color(0xFF838894),
+    sage: Color(0xFF7A96FF),
+    sageMist: Color(0xFF161D36),
+    amber: Color(0xFFE5B454),
+    amberMist: Color(0xFF292114),
+    danger: Color(0xFFE67267),
+    dangerMist: Color(0xFF2D1816),
+    ringTrack: Color(0xFF1E2028),
+    shadow: Color(0x66000000),
     isDark: true,
   );
 
-  /// Derives a serene Material You palette harmonized with the Android 12+
-  /// wallpaper accent while preserving Pace's crisp neutral readability.
+  /// Derives a restrained Material You palette anchored on Pure Daylight White
+  /// or True OLED Black.
   static PaceColors fromDynamicAccent(Color accent, {required bool isDark}) {
     final base = isDark ? dark : light;
     final hsl = HSLColor.fromColor(accent);
     final harmonized = hsl
-        .withSaturation(hsl.saturation.clamp(0.22, isDark ? 0.45 : 0.48))
-        .withLightness(isDark ? 0.68 : 0.42)
+        .withSaturation(hsl.saturation.clamp(0.45, isDark ? 0.85 : 0.90))
+        .withLightness(isDark ? 0.72 : 0.52)
         .toColor();
     final mist = isDark
         ? Color.alphaBlend(
-            harmonized.withValues(alpha: 0.22), const Color(0xFF1A1E1C))
+            harmonized.withValues(alpha: 0.18), const Color(0xFF12141A))
         : Color.alphaBlend(
-            harmonized.withValues(alpha: 0.14), const Color(0xFFFFFFFF));
-    final bg = isDark
-        ? Color.alphaBlend(
-            harmonized.withValues(alpha: 0.03), const Color(0xFF131514))
-        : Color.alphaBlend(
-            harmonized.withValues(alpha: 0.025), const Color(0xFFFAF9F7));
-    final subtle = isDark
-        ? Color.alphaBlend(
-            harmonized.withValues(alpha: 0.08), const Color(0xFF1E2220))
-        : Color.alphaBlend(
-            harmonized.withValues(alpha: 0.07), const Color(0xFFF3F1EC));
-    final surface = isDark
-        ? Color.alphaBlend(
-            harmonized.withValues(alpha: 0.05), const Color(0xFF1B1F1D))
-        : const Color(0xFFFFFFFF);
-    final track = isDark
-        ? Color.alphaBlend(
-            harmonized.withValues(alpha: 0.10), const Color(0xFF222825))
-        : Color.alphaBlend(
-            harmonized.withValues(alpha: 0.08), const Color(0xFFEBE8E1));
+            harmonized.withValues(alpha: 0.10), const Color(0xFFFFFFFF));
 
     return base.copyWith(
-      background: bg,
-      surface: surface,
-      surfaceSubtle: subtle,
       sage: harmonized,
       sageMist: mist,
-      ringTrack: track,
     );
   }
 
@@ -192,6 +169,12 @@ extension PaceColorsContext on BuildContext {
 class PaceTheme {
   static const fontFamily = 'PlusJakartaSans';
 
+  static Color mint(bool isDark) =>
+      isDark ? const Color(0xFF5DD39E) : const Color(0xFF1E7A56);
+
+  static Color mintMist(bool isDark) =>
+      isDark ? const Color(0xFF12261F) : const Color(0xFFE6F4EE);
+
   static TextStyle tabular(TextStyle base) => base.copyWith(
         fontFeatures: const [FontFeature.tabularFigures()],
       );
@@ -201,18 +184,18 @@ class PaceTheme {
     final baseText = TextTheme(
       displayLarge: TextStyle(
         fontFamily: fontFamily,
-        fontSize: 44,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -1.4,
+        fontSize: 52,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -2.2,
         color: c.ink,
-        height: 1.05,
+        height: 1.0,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
       headlineMedium: TextStyle(
         fontFamily: fontFamily,
         fontSize: 28,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.7,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.8,
         color: c.ink,
       ),
       headlineSmall: TextStyle(
