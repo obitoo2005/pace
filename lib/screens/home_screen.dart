@@ -159,75 +159,78 @@ class _HomeScreenState extends State<HomeScreen> {
                   delegate: SliverChildListDelegate([
                     // ── Top bar: muted period label · days left · privacy · settings
                     Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => _showMonthPicker(context),
-                              onLongPress: () => _showProfileSwitcher(context),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 6,
-                                ),
-                                child: Text(
-                                  monthPill,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: t.labelSmall?.copyWith(
-                                    fontSize: 11.5,
-                                    letterSpacing: 1.0,
-                                    fontWeight: FontWeight.w600,
-                                    color: c.muted,
-                                  ),
+                        Flexible(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _showMonthPicker(context),
+                            onLongPress: () => _showProfileSwitcher(context),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: Text(
+                                monthPill,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: t.labelSmall?.copyWith(
+                                  fontSize: 11.5,
+                                  letterSpacing: 1.0,
+                                  fontWeight: FontWeight.w600,
+                                  color: c.muted,
                                 ),
                               ),
                             ),
                           ),
                         ),
-                        if (!controller.isPastMonth)
-                          Flexible(
-                            child: Padding(
-                              padding: const EdgeInsets.only(right: 4),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerRight,
-                                child: Text(
-                                  '$daysLeft ${daysLeft == 1 ? 'day' : 'days'} left',
-                                  maxLines: 1,
-                                  style: PaceTheme.tabular(
-                                    t.bodySmall?.copyWith(
-                                      fontSize: 11.5,
-                                      color: c.muted,
-                                      fontWeight: FontWeight.w500,
+                        Flexible(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!controller.isPastMonth)
+                                Flexible(
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(right: 4),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerRight,
+                                      child: Text(
+                                        '$daysLeft ${daysLeft == 1 ? 'day' : 'days'} left',
+                                        maxLines: 1,
+                                        style: PaceTheme.tabular(
+                                          t.bodySmall?.copyWith(
+                                            fontSize: 11.5,
+                                            color: c.muted,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
+                              _TopIconButton(
+                                tooltip: 'Hide amounts',
+                                icon: controller.settings.privacyBlurEnabled
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                                color: controller.settings.privacyBlurEnabled
+                                    ? c.ink
+                                    : c.muted,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  controller.togglePrivacyBlur();
+                                },
                               ),
-                            ),
+                              _TopIconButton(
+                                tooltip: 'Settings',
+                                icon: Icons.settings_outlined,
+                                color: c.muted,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  onOpenSettings();
+                                },
+                              ),
+                            ],
                           ),
-                        _TopIconButton(
-                          tooltip: 'Hide amounts',
-                          icon: controller.settings.privacyBlurEnabled
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
-                          color: controller.settings.privacyBlurEnabled
-                              ? c.ink
-                              : c.muted,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            controller.togglePrivacyBlur();
-                          },
-                        ),
-                        _TopIconButton(
-                          tooltip: 'Settings',
-                          icon: Icons.settings_outlined,
-                          color: c.muted,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            onOpenSettings();
-                          },
                         ),
                       ],
                     ),
