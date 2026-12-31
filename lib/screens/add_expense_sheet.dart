@@ -98,10 +98,9 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
               ? initAmt.toStringAsFixed(0)
               : initAmt.toStringAsFixed(2))
         : '';
-    _categoryId =
-        e?.categoryId ??
-        widget.presetCategoryId ??
-        (cats.isNotEmpty ? cats.first.id : null);
+    _categoryId = e != null
+        ? e.categoryId
+        : widget.presetCategoryId ?? (cats.length == 1 ? cats.first.id : null);
     _date = e?.date ?? widget.presetDate ?? widget.controller.now;
     _receiptPath = e?.receiptPath ?? widget.initialReceiptPath;
     _isReimbursable = e?.isReimbursable ?? false;
@@ -670,11 +669,60 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
               Flexible(
                 child: ListView.separated(
                   shrinkWrap: true,
-                  itemCount: categories.length,
+                  itemCount: categories.length + 1,
                   separatorBuilder: (_, _) =>
                       Divider(height: 1, color: c.divider),
                   itemBuilder: (_, i) {
-                    final cat = categories[i];
+                    if (i == 0) {
+                      final selected = _categoryId == null;
+                      return InkWell(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _categoryId = null);
+                          Navigator.pop(ctx);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: c.surfaceSubtle,
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                                child: Icon(
+                                  Icons.remove_rounded,
+                                  size: 18,
+                                  color: c.muted,
+                                ),
+                              ),
+                              const SizedBox(width: 13),
+                              Expanded(
+                                child: Text(
+                                  'None',
+                                  style: t.bodyLarge?.copyWith(
+                                    fontWeight: selected
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (selected)
+                                Icon(
+                                  Icons.check_rounded,
+                                  size: 19,
+                                  color: c.ink,
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }
+                    final cat = categories[i - 1];
                     final selected = cat.id == _categoryId;
                     return InkWell(
                       onTap: () {
@@ -1042,12 +1090,12 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                             ],
                             Flexible(
                               child: Text(
-                                selectedCat?.name ?? 'Select',
+                                selectedCat?.name ?? 'None',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: t.bodyMedium?.copyWith(
                                   fontSize: 14,
-                                  color: c.ink,
+                                  color: selectedCat == null ? c.muted : c.ink,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
