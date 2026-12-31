@@ -396,50 +396,58 @@ class _HomeScreenState extends State<HomeScreen> {
 
                     const SizedBox(height: 16),
 
-                    // ── Hairline quick tools (No-Buy · Vault)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _HomeBentoPill(
-                            icon: Icons.bolt_outlined,
-                            label: activeChallenge != null
-                                ? 'No-Buy · ${activeChallenge.daysElapsed(controller.now)}d'
-                                : 'No-Buy · ${controller.currentNoSpendStreak}d',
-                            onTap: () {
-                              PaceHaptics.dialTick();
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      ChallengesScreen(controller: controller),
-                                ),
-                              );
-                            },
-                          ),
+                    // ── Quick stats strip (No-Buy · Vault · Owed)
+                    _HomeQuickStats(
+                      stats: [
+                        _QuickStat(
+                          label: 'No-Buy',
+                          value: activeChallenge != null
+                              ? '${activeChallenge.daysElapsed(controller.now)}d'
+                              : '${controller.currentNoSpendStreak}d',
+                          onTap: () {
+                            PaceHaptics.dialTick();
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    ChallengesScreen(controller: controller),
+                              ),
+                            );
+                          },
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _HomeBentoPill(
-                            icon: Icons.hourglass_empty_rounded,
-                            label:
-                                'Vault · ${controller.displayMoney(vaultTotal)}',
+                        _QuickStat(
+                          label: 'Vault',
+                          value: controller.displayMoney(vaultTotal),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    CoolingOffScreen(controller: controller),
+                              ),
+                            );
+                          },
+                        ),
+                        if (controller.totalOwedToMe > 0.01)
+                          _QuickStat(
+                            label: 'Owed',
+                            value: controller.displayMoney(
+                              controller.totalOwedToMe,
+                            ),
                             onTap: () {
                               HapticFeedback.selectionClick();
                               Navigator.of(context).push(
                                 MaterialPageRoute<void>(
                                   builder: (_) =>
-                                      CoolingOffScreen(controller: controller),
+                                      SplitsScreen(controller: controller),
                                 ),
                               );
                             },
                           ),
-                        ),
                       ],
                     ),
 
                     // Optional quiet context pills
-                    if (pendingCaptures.isNotEmpty ||
-                        nearbyPlace != null ||
-                        controller.totalOwedToMe > 0.01) ...[
+                    if (pendingCaptures.isNotEmpty || nearbyPlace != null) ...[
                       const SizedBox(height: 12),
                       Wrap(
                         spacing: 8,
@@ -476,18 +484,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ),
                                 );
                               },
-                            ),
-                          if (controller.totalOwedToMe > 0.01)
-                            _ContextMiniPill(
-                              icon: Icons.call_split_rounded,
-                              label:
-                                  '${controller.displayMoney(controller.totalOwedToMe)} owed',
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      SplitsScreen(controller: controller),
-                                ),
-                              ),
                             ),
                         ],
                       ),
@@ -1204,52 +1200,87 @@ class _HomeBalanceChartPainter extends CustomPainter {
       old.fillColor != fillColor;
 }
 
-class _HomeBentoPill extends StatelessWidget {
-  const _HomeBentoPill({
-    required this.icon,
+class _QuickStat {
+  const _QuickStat({
     required this.label,
+    required this.value,
     required this.onTap,
   });
 
-  final IconData icon;
   final String label;
+  final String value;
   final VoidCallback onTap;
+}
+
+/// Equal-width quick-stat strip with hairline vertical dividers.
+class _HomeQuickStats extends StatelessWidget {
+  const _HomeQuickStats({required this.stats});
+
+  final List<_QuickStat> stats;
 
   @override
   Widget build(BuildContext context) {
     final c = context.pace;
+    final t = Theme.of(context).textTheme;
     return Material(
       color: c.surfaceSubtle,
-      borderRadius: BorderRadius.circular(PaceRadii.pill),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(PaceRadii.pill),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 16, color: c.muted),
-              const SizedBox(width: 7),
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    style: PaceTheme.tabular(
-                      TextStyle(
-                        fontFamily: PaceTheme.fontFamily,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: c.ink,
-                      ),
+      borderRadius: BorderRadius.circular(PaceRadii.lg),
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < stats.length; i++) ...[
+              if (i > 0) Container(width: 1, color: c.divider),
+              Expanded(
+                child: InkWell(
+                  onTap: stats[i].onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 12,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            stats[i].label,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: t.bodySmall?.copyWith(
+                              fontSize: 11.5,
+                              color: c.muted,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            stats[i].value,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: PaceTheme.tabular(
+                              t.titleMedium?.copyWith(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.2,
+                                color: c.ink,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ),
             ],
-          ),
+          ],
         ),
       ),
     );

@@ -445,7 +445,7 @@ void main() {
     await t.hit('Wait 48 hours');
     expect(c.coolingOffItems.single.isWaiting, isTrue);
     if (find.text('Skip & save').evaluate().isEmpty) {
-      await t.tapVisible(find.textContaining('Vault ·'));
+      await t.tapVisible(find.text('Vault'));
     }
     await t.hit('Skip & save');
     expect(c.totalSavedBySkipping, 42);
