@@ -204,19 +204,14 @@ class RecurringScreen extends StatelessWidget {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _RecurringEditorSheet(
-        controller: controller,
-        editing: editing,
-      ),
+      builder: (_) =>
+          _RecurringEditorSheet(controller: controller, editing: editing),
     );
   }
 }
 
 class _RecurringEditorSheet extends StatefulWidget {
-  const _RecurringEditorSheet({
-    required this.controller,
-    this.editing,
-  });
+  const _RecurringEditorSheet({required this.controller, this.editing});
 
   final PaceController controller;
   final RecurringRule? editing;
@@ -241,8 +236,8 @@ class _RecurringEditorSheetState extends State<_RecurringEditorSheet> {
     _amountCtrl = TextEditingController(
       text: e != null
           ? (e.amount == e.amount.roundToDouble()
-              ? e.amount.toStringAsFixed(0)
-              : e.amount.toStringAsFixed(2))
+                ? e.amount.toStringAsFixed(0)
+                : e.amount.toStringAsFixed(2))
           : '',
     );
     _isIncome = e?.isIncome ?? false;
@@ -266,8 +261,7 @@ class _RecurringEditorSheetState extends State<_RecurringEditorSheet> {
     }
     HapticFeedback.mediumImpact();
     final rule = RecurringRule(
-      id: widget.editing?.id ??
-          'rec_${DateTime.now().microsecondsSinceEpoch}',
+      id: widget.editing?.id ?? 'rec_${DateTime.now().microsecondsSinceEpoch}',
       title: title,
       amount: amount,
       isIncome: _isIncome,
@@ -321,15 +315,18 @@ class _RecurringEditorSheetState extends State<_RecurringEditorSheet> {
                 children: [
                   Expanded(
                     child: Text(
-                      widget.editing != null ? 'Edit recurring' : 'New recurring',
+                      widget.editing != null
+                          ? 'Edit recurring'
+                          : 'New recurring',
                       style: t.headlineSmall,
                     ),
                   ),
                   if (widget.editing != null)
                     IconButton(
                       onPressed: () async {
-                        await widget.controller
-                            .deleteRecurringRule(widget.editing!.id);
+                        await widget.controller.deleteRecurringRule(
+                          widget.editing!.id,
+                        );
                         if (context.mounted) Navigator.pop(context);
                       },
                       icon: Icon(Icons.delete_outline_rounded, color: c.danger),
@@ -368,8 +365,9 @@ class _RecurringEditorSheetState extends State<_RecurringEditorSheet> {
                     flex: 3,
                     child: TextField(
                       controller: _amountCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                       style: PaceTheme.tabular(t.bodyLarge!),
                       decoration: InputDecoration(
                         labelText:
@@ -426,6 +424,9 @@ class _RecurringEditorSheetState extends State<_RecurringEditorSheet> {
                   runSpacing: 8,
                   children: cats.map((cat) {
                     final active = cat.id == _categoryId;
+                    final onInk = c.isDark
+                        ? const Color(0xFF0B0B0D)
+                        : Colors.white;
                     return GestureDetector(
                       onTap: () {
                         HapticFeedback.selectionClick();
@@ -437,21 +438,18 @@ class _RecurringEditorSheetState extends State<_RecurringEditorSheet> {
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: cat.swatch.tint(c.isDark),
+                          color: active ? c.ink : c.surfaceSubtle,
                           borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: active ? c.ink : Colors.transparent,
-                            width: 1.4,
-                          ),
                         ),
                         child: Text(
                           cat.name,
                           style: TextStyle(
                             fontFamily: PaceTheme.fontFamily,
                             fontSize: 12.5,
-                            fontWeight:
-                                active ? FontWeight.w600 : FontWeight.w500,
-                            color: c.ink,
+                            fontWeight: active
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: active ? onInk : c.muted,
                           ),
                         ),
                       ),

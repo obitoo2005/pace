@@ -64,18 +64,23 @@ class AppIconScreen extends StatelessWidget {
                         style: t.bodySmall?.copyWith(fontSize: 12),
                       ),
                       trailing: selected
-                          ? Icon(Icons.check_circle_rounded,
-                              color: c.sage, size: 22)
-                          : Icon(Icons.circle_outlined,
-                              color: c.muted.withValues(alpha: 0.45), size: 22),
+                          ? Icon(
+                              Icons.check_circle_rounded,
+                              color: c.sage,
+                              size: 22,
+                            )
+                          : Icon(
+                              Icons.circle_outlined,
+                              color: c.muted.withValues(alpha: 0.45),
+                              size: 22,
+                            ),
                       onTap: () async {
                         PaceHaptics.saveConfirm();
                         await controller.setAppIcon(choice);
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content:
-                                  Text('Icon set to ${choice.label}'),
+                              content: Text('Icon set to ${choice.label}'),
                             ),
                           );
                         }
@@ -127,13 +132,13 @@ class _MiniIconPainter extends CustomPainter {
       case 'obsidian_ring':
         canvas.drawRect(
           Offset.zero & size,
-          Paint()..color = const Color(0xFF141715),
+          Paint()..color = const Color(0xFF141416),
         );
         canvas.drawCircle(
           Offset(cx, cy),
           w * 0.28,
           Paint()
-            ..color = const Color(0xFF2A312D)
+            ..color = const Color(0xFF2A2A2E)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 3.5,
         );
@@ -143,7 +148,7 @@ class _MiniIconPainter extends CustomPainter {
           math.pi * 1.36,
           false,
           Paint()
-            ..color = const Color(0xFF7FB096)
+            ..color = const Color(0xFFF5F5F5)
             ..style = PaintingStyle.stroke
             ..strokeCap = StrokeCap.round
             ..strokeWidth = 3.5,
@@ -151,29 +156,33 @@ class _MiniIconPainter extends CustomPainter {
         canvas.drawCircle(
           Offset(cx, cy),
           w * 0.06,
-          Paint()..color = const Color(0xFFF2F0EB),
+          Paint()..color = const Color(0xFFA1A1AA),
         );
       case 'pebble':
         canvas.drawRect(
           Offset.zero & size,
-          Paint()..color = const Color(0xFFFAF9F7),
+          Paint()..color = const Color(0xFFF5F5F5),
         );
         canvas.drawOval(
-          Rect.fromCenter(center: Offset(cx, cy), width: w * 0.62, height: h * 0.64),
-          Paint()..color = const Color(0xFF18211C),
+          Rect.fromCenter(
+            center: Offset(cx, cy),
+            width: w * 0.62,
+            height: h * 0.64,
+          ),
+          Paint()..color = const Color(0xFF18181B),
         );
         canvas.drawLine(
           Offset(w * 0.16, h * 0.64),
           Offset(w * 0.82, h * 0.36),
           Paint()
-            ..color = const Color(0xFF7FB096)
+            ..color = const Color(0xFFF5F5F5)
             ..strokeWidth = 4
             ..strokeCap = StrokeCap.round,
         );
       case 'p_loop':
         canvas.drawRect(
           Offset.zero & size,
-          Paint()..color = const Color(0xFF0F1411),
+          Paint()..color = const Color(0xFF111113),
         );
         final p = Path()
           ..moveTo(w * 0.36, h * 0.74)
@@ -184,7 +193,7 @@ class _MiniIconPainter extends CustomPainter {
         canvas.drawPath(
           p,
           Paint()
-            ..color = const Color(0xFF7FB096)
+            ..color = const Color(0xFFF5F5F5)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 4.2
             ..strokeCap = StrokeCap.round
@@ -193,29 +202,29 @@ class _MiniIconPainter extends CustomPainter {
       case 'moon_slice':
         canvas.drawRect(
           Offset.zero & size,
-          Paint()..color = const Color(0xFFE4EFE9),
+          Paint()..color = const Color(0xFFF5F5F5),
         );
         canvas.drawCircle(
           Offset(cx, cy),
           w * 0.30,
-          Paint()..color = const Color(0xFF1F2421),
+          Paint()..color = const Color(0xFF18181B),
         );
         canvas.drawArc(
           Rect.fromCircle(center: Offset(cx, cy), radius: w * 0.30),
           -math.pi / 2,
           math.pi * 0.75,
           true,
-          Paint()..color = const Color(0xFFFAF9F7),
+          Paint()..color = const Color(0xFFFAFAFA),
         );
         canvas.drawCircle(
           Offset(cx + w * 0.1, cy - h * 0.04),
           w * 0.065,
-          Paint()..color = const Color(0xFF5E8E75),
+          Paint()..color = const Color(0xFFA1A1AA),
         );
       default: // dot_ring (05)
         canvas.drawRect(
           Offset.zero & size,
-          Paint()..color = const Color(0xFF111412),
+          Paint()..color = const Color(0xFF111113),
         );
         final r = w * 0.31;
         for (var i = 0; i < 12; i++) {
@@ -226,19 +235,19 @@ class _MiniIconPainter extends CustomPainter {
             canvas.drawCircle(
               Offset(x, y),
               w * 0.062,
-              Paint()..color = const Color(0xFFF2F0EB),
+              Paint()..color = const Color(0xFFFFFFFF),
             );
           } else if (i == 2 || i >= 10) {
             canvas.drawCircle(
               Offset(x, y),
               w * 0.042,
-              Paint()..color = const Color(0xFF2E3631),
+              Paint()..color = const Color(0xFF3A3A40),
             );
           } else {
             canvas.drawCircle(
               Offset(x, y),
               w * 0.046,
-              Paint()..color = const Color(0xFF7FB096),
+              Paint()..color = const Color(0xFFA1A1AA),
             );
           }
         }

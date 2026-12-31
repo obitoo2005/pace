@@ -187,8 +187,8 @@ class _NfcLoggerScreenState extends State<NfcLoggerScreen> {
                 label: Text(cat.name),
                 selected: _categoryId == cat.id,
                 showCheckmark: false,
-                selectedColor: cat.swatch.tint(c.isDark),
-                backgroundColor: c.surface,
+                selectedColor: c.ink,
+                backgroundColor: c.surfaceSubtle,
                 side: BorderSide.none,
                 shape: const StadiumBorder(),
                 onSelected: (_) => setState(() => _categoryId = cat.id),
@@ -247,16 +247,22 @@ class _NfcLoggerScreenState extends State<NfcLoggerScreen> {
                 foregroundColor: c.background,
                 shape: const StadiumBorder(),
               ),
-              onPressed: _writing ? () {
-                PacePlatform.cancelNfcTagWrite();
-                setState(() {
-                  _writing = false;
-                  _statusMsg = 'Cancelled.';
-                });
-              } : _writeTag,
-              icon: Icon(_writing ? Icons.close_rounded : Icons.nfc_rounded,
-                  size: 19),
-              label: Text(_writing ? 'Cancel waiting for tag' : 'Write to NFC tag'),
+              onPressed: _writing
+                  ? () {
+                      PacePlatform.cancelNfcTagWrite();
+                      setState(() {
+                        _writing = false;
+                        _statusMsg = 'Cancelled.';
+                      });
+                    }
+                  : _writeTag,
+              icon: Icon(
+                _writing ? Icons.close_rounded : Icons.nfc_rounded,
+                size: 19,
+              ),
+              label: Text(
+                _writing ? 'Cancel waiting for tag' : 'Write to NFC tag',
+              ),
             ),
           ),
         ],

@@ -69,16 +69,10 @@ flutter:
   uses-material-design: true
 
   fonts:
-    - family: PlusJakartaSans
+    # Geist variable font (OFL) — geometric sans used across the Swiss Minimal UI.
+    - family: Geist
       fonts:
-        - asset: assets/fonts/PlusJakartaSans-Regular.ttf
-          weight: 400
-        - asset: assets/fonts/PlusJakartaSans-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/PlusJakartaSans-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/PlusJakartaSans-Bold.ttf
-          weight: 700
+        - asset: assets/fonts/Geist.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

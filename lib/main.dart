@@ -130,14 +130,14 @@ class _PaceAppState extends State<PaceApp> with WidgetsBindingObserver {
           home: !widget.controller.isReady
               ? const _SplashView()
               : (lockActive
-                  ? LockScreen(
-                      onUnlock: _authenticate,
-                      busy: _authBusy,
-                      errorMessage: _authError,
-                    )
-                  : (!widget.controller.settings.hasCompletedOnboarding
-                      ? OnboardingScreen(controller: widget.controller)
-                      : PaceShell(controller: widget.controller))),
+                    ? LockScreen(
+                        onUnlock: _authenticate,
+                        busy: _authBusy,
+                        errorMessage: _authError,
+                      )
+                    : (!widget.controller.settings.hasCompletedOnboarding
+                          ? OnboardingScreen(controller: widget.controller)
+                          : PaceShell(controller: widget.controller))),
         );
       },
     );
@@ -155,10 +155,10 @@ class _SplashView extends StatelessWidget {
       body: Center(
         child: PaceProgressRing(
           progress: 0.66,
-          activeColor: c.sage,
+          activeColor: c.ink,
           trackColor: c.ringTrack,
-          size: 56,
-          strokeWidth: 5,
+          size: 52,
+          strokeWidth: 3,
           child: const SizedBox.shrink(),
         ),
       ),
@@ -358,19 +358,15 @@ class _PaceShellState extends State<PaceShell> {
         duration: const Duration(milliseconds: 220),
         switchInCurve: Curves.easeOutCubic,
         switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, anim) => FadeTransition(
-          opacity: anim,
-          child: child,
-        ),
-        child: KeyedSubtree(
-          key: ValueKey(_tab),
-          child: screens[_tab],
-        ),
+        transitionBuilder: (child, anim) =>
+            FadeTransition(opacity: anim, child: child),
+        child: KeyedSubtree(key: ValueKey(_tab), child: screens[_tab]),
       ),
       bottomNavigationBar: PaceBottomBar(
         currentIndex: _tab,
         onAdd: _openAddExpense,
         onLongPressAdd: _openQuickAdd,
+        onProfile: _openSettings,
         onTap: (index) {
           setState(() => _tab = index);
         },

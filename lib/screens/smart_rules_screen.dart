@@ -72,8 +72,11 @@ class SmartRulesScreen extends StatelessWidget {
                   padding: const EdgeInsets.all(26),
                   child: Column(
                     children: [
-                      Icon(Icons.auto_fix_high_rounded,
-                          size: 34, color: c.sage),
+                      Icon(
+                        Icons.auto_fix_high_rounded,
+                        size: 34,
+                        color: c.sage,
+                      ),
                       const SizedBox(height: 10),
                       Text('No rules yet', style: t.titleSmall),
                       const SizedBox(height: 6),
@@ -104,16 +107,19 @@ class SmartRulesScreen extends StatelessWidget {
                       ? '"${rule.pattern.trim()}"'
                       : 'Any payment ≤ ${controller.displayMoney(rule.maxAmount ?? 0)}';
                   final subText = isIgnore
-                      ? (rule.maxAmount != null && rule.pattern.trim().isNotEmpty
-                          ? 'Ignore when ≤ ${controller.displayMoney(rule.maxAmount!)}'
-                          : 'Ignore silently')
+                      ? (rule.maxAmount != null &&
+                                rule.pattern.trim().isNotEmpty
+                            ? 'Ignore when ≤ ${controller.displayMoney(rule.maxAmount!)}'
+                            : 'Ignore silently')
                       : 'Tag → ${cat?.name ?? 'Uncategorized'}';
 
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: PaceCard(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 10),
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
                       onTap: () => _openEditor(context, rule),
                       child: Row(
                         children: [
@@ -178,7 +184,8 @@ class SmartRulesScreen extends StatelessWidget {
           : '',
     );
     var action = editing?.action ?? 'tag';
-    var catId = editing?.categoryId ??
+    var catId =
+        editing?.categoryId ??
         (controller.categories.isNotEmpty
             ? controller.categories.first.id
             : null);
@@ -191,13 +198,15 @@ class SmartRulesScreen extends StatelessWidget {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           return Padding(
-            padding:
-                EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(ctx).bottom,
+            ),
             child: Container(
               decoration: BoxDecoration(
                 color: c.surface,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(28)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
               ),
               padding: EdgeInsets.fromLTRB(
                 24,
@@ -219,8 +228,10 @@ class SmartRulesScreen extends StatelessWidget {
                         const Spacer(),
                         if (editing != null)
                           IconButton(
-                            icon: Icon(Icons.delete_outline_rounded,
-                                color: c.danger),
+                            icon: Icon(
+                              Icons.delete_outline_rounded,
+                              color: c.danger,
+                            ),
                             onPressed: () async {
                               await controller.deleteSmartRule(editing.id);
                               if (ctx.mounted) Navigator.pop(ctx);
@@ -254,8 +265,9 @@ class SmartRulesScreen extends StatelessWidget {
                     const SizedBox(height: 12),
                     TextField(
                       controller: maxCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                       style: PaceTheme.tabular(t.bodyLarge!),
                       decoration: InputDecoration(
                         labelText:
@@ -281,7 +293,7 @@ class SmartRulesScreen extends StatelessWidget {
                             label: Text(cat.name),
                             selected: catId == cat.id,
                             showCheckmark: false,
-                            selectedColor: cat.swatch.tint(c.isDark),
+                            selectedColor: c.ink,
                             backgroundColor: c.surfaceSubtle,
                             side: BorderSide.none,
                             shape: const StadiumBorder(),
@@ -308,7 +320,8 @@ class SmartRulesScreen extends StatelessWidget {
                           HapticFeedback.mediumImpact();
                           await controller.saveSmartRule(
                             SmartRule(
-                              id: editing?.id ??
+                              id:
+                                  editing?.id ??
                                   'rule_${DateTime.now().microsecondsSinceEpoch}',
                               pattern: pat,
                               categoryId: action == 'tag' ? catId : null,
@@ -320,7 +333,8 @@ class SmartRulesScreen extends StatelessWidget {
                           if (ctx.mounted) Navigator.pop(ctx);
                         },
                         child: Text(
-                            editing != null ? 'Save rule' : 'Create rule'),
+                          editing != null ? 'Save rule' : 'Create rule',
+                        ),
                       ),
                     ),
                   ],

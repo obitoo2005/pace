@@ -50,13 +50,21 @@ class SettingsScreen extends StatelessWidget {
         final s = controller.settings;
         final supportsDynamic =
             controller.androidSdkInt >= 31 &&
-                controller.dynamicAccentColor != null;
+            controller.dynamicAccentColor != null;
 
         return Scaffold(
           backgroundColor: c.background,
           appBar: AppBar(
-            title: Text('Settings', style: t.headlineSmall),
+            centerTitle: true,
+            title: Text(
+              'Profile',
+              style: t.titleMedium?.copyWith(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
             leading: IconButton(
+              tooltip: 'Back',
               icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 19),
               onPressed: () => Navigator.pop(context),
             ),
@@ -64,12 +72,21 @@ class SettingsScreen extends StatelessWidget {
           body: ListView(
             physics: const BouncingScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
-              24,
-              12,
-              24,
+              PaceSpacing.screenH,
+              6,
+              PaceSpacing.screenH,
               math.max(48.0, MediaQuery.paddingOf(context).bottom + 24.0),
             ),
             children: [
+              // ── Centered monogram avatar · ledger name · subtitle
+              _ProfileHeader(
+                name: controller.activeProfile.name,
+                subtitle:
+                    '${controller.activeProfile.name} ledger · ${s.currency.code} · ${controller.transactions.length} entries',
+                onTap: () => _openProfileSheet(context),
+              ),
+              const SizedBox(height: 26),
+
               Text('BUDGET', style: t.labelSmall),
               const SizedBox(height: 10),
               PaceCard(
@@ -136,8 +153,7 @@ class SettingsScreen extends StatelessWidget {
                           : '${controller.wallets.length}',
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) =>
-                              WalletsScreen(controller: controller),
+                          builder: (_) => WalletsScreen(controller: controller),
                         ),
                       ),
                     ),
@@ -161,8 +177,8 @@ class SettingsScreen extends StatelessWidget {
                       title: 'Cooling-Off Vault',
                       trailing: controller.waitingCoolingOffItems.isEmpty
                           ? (controller.totalSavedBySkipping > 0
-                              ? '${controller.displayMoney(controller.totalSavedBySkipping)} saved'
-                              : 'Empty')
+                                ? '${controller.displayMoney(controller.totalSavedBySkipping)} saved'
+                                : 'Empty')
                           : '${controller.waitingCoolingOffItems.length} paused',
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -243,10 +259,8 @@ class SettingsScreen extends StatelessWidget {
                       icon: Icons.auto_fix_high_outlined,
                       title: 'Zero-Decision Auto-Budget',
                       trailing: '90d tune',
-                      onTap: () => showAutoBudgetSheet(
-                        context,
-                        controller: controller,
-                      ),
+                      onTap: () =>
+                          showAutoBudgetSheet(context, controller: controller),
                     ),
                     Divider(height: 1, indent: 56, color: c.divider),
                     _SettingsRow(
@@ -313,11 +327,15 @@ class SettingsScreen extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              Icon(Icons.palette_outlined,
-                                  size: 20, color: c.muted),
+                              Icon(
+                                Icons.palette_outlined,
+                                size: 20,
+                                color: c.muted,
+                              ),
                               const SizedBox(width: 16),
                               Expanded(
-                                  child: Text('Theme', style: t.bodyLarge)),
+                                child: Text('Theme', style: t.bodyLarge),
+                              ),
                             ],
                           ),
                           const SizedBox(height: 10),
@@ -333,8 +351,8 @@ class SettingsScreen extends StatelessWidget {
                                 final nextMode = idx == 0
                                     ? ThemeMode.system
                                     : (idx == 1
-                                        ? ThemeMode.light
-                                        : ThemeMode.dark);
+                                          ? ThemeMode.light
+                                          : ThemeMode.dark);
                                 controller.updateSettings(
                                   s.copyWith(themeMode: nextMode),
                                 );
@@ -411,8 +429,8 @@ class SettingsScreen extends StatelessWidget {
                       title: 'Smart Coach',
                       trailing: s.smartCoachEnabled
                           ? (controller.coachTips.isEmpty
-                              ? 'On'
-                              : '${controller.coachTips.length} tips')
+                                ? 'On'
+                                : '${controller.coachTips.length} tips')
                           : 'Off',
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -457,7 +475,9 @@ class SettingsScreen extends StatelessWidget {
                       subtitle: 'Silent pinned bar with + Log & Scan',
                       value: s.livePulseEnabled,
                       onChanged: (v) async {
-                        if (v) await PacePlatform.requestNotificationPermission();
+                        if (v) {
+                          await PacePlatform.requestNotificationPermission();
+                        }
                         await controller.updateSettings(
                           s.copyWith(livePulseEnabled: v),
                         );
@@ -504,8 +524,7 @@ class SettingsScreen extends StatelessWidget {
                       trailing: 'QR pair',
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) =>
-                              LanSyncScreen(controller: controller),
+                          builder: (_) => LanSyncScreen(controller: controller),
                         ),
                       ),
                     ),
@@ -583,7 +602,9 @@ class SettingsScreen extends StatelessWidget {
                       _SettingsRow(
                         icon: Icons.folder_open_outlined,
                         title: 'Backup folder',
-                        trailing: s.autoBackupDir != null ? 'Custom' : 'App folder',
+                        trailing: s.autoBackupDir != null
+                            ? 'Custom'
+                            : 'App folder',
                         onTap: () => _pickBackupFolder(context),
                       ),
                       Divider(height: 1, indent: 56, color: c.divider),
@@ -621,7 +642,9 @@ class SettingsScreen extends StatelessWidget {
                       future: PacePlatform.appVersion,
                       builder: (_, version) => Text(
                         version.hasData ? 'Pace · v${version.data}' : 'Pace',
-                        style: t.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                        style: t.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -675,11 +698,11 @@ class SettingsScreen extends StatelessWidget {
                     p.id == 'personal'
                         ? Icons.person_outline_rounded
                         : Icons.home_outlined,
-                    color: active ? c.sage : c.muted,
+                    color: active ? c.ink : c.muted,
                   ),
                   title: Text(p.name, style: t.titleSmall),
                   trailing: active
-                      ? Icon(Icons.check_circle_rounded, color: c.sage)
+                      ? Icon(Icons.check_circle_rounded, color: c.ink)
                       : null,
                   onTap: () async {
                     await controller.switchToProfile(p.id);
@@ -717,8 +740,10 @@ class SettingsScreen extends StatelessWidget {
                         actions: [
                           TextButton(
                             onPressed: () => Navigator.pop(dCtx),
-                            child: Text('Cancel',
-                                style: TextStyle(color: c.muted)),
+                            child: Text(
+                              'Cancel',
+                              style: TextStyle(color: c.muted),
+                            ),
                           ),
                           FilledButton(
                             onPressed: () =>
@@ -812,9 +837,8 @@ class SettingsScreen extends StatelessWidget {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not pick folder: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not pick folder: $e')));
       }
     }
   }
@@ -863,16 +887,15 @@ class SettingsScreen extends StatelessWidget {
       if (ok == true) {
         await controller.restoreFromBackup(backup);
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Auto-backup restored')),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('Auto-backup restored')));
         }
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Restore failed: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Restore failed: $e')));
       }
     }
   }
@@ -890,7 +913,8 @@ class SettingsScreen extends StatelessWidget {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('No screen lock or biometrics set on device')),
+              content: Text('No screen lock or biometrics set on device'),
+            ),
           );
         }
         return;
@@ -904,9 +928,8 @@ class SettingsScreen extends StatelessWidget {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not enable lock: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not enable lock: $e')));
       }
     }
   }
@@ -973,8 +996,9 @@ class SettingsScreen extends StatelessWidget {
                             TextStyle(
                               fontFamily: PaceTheme.fontFamily,
                               fontSize: 13.5,
-                              fontWeight:
-                                  active ? FontWeight.w700 : FontWeight.w500,
+                              fontWeight: active
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
                               color: active ? c.background : c.ink,
                             ),
                           ),
@@ -1032,13 +1056,10 @@ class SettingsScreen extends StatelessWidget {
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      opt.symbol,
-                      style: PaceTheme.tabular(t.titleMedium!),
-                    ),
+                    Text(opt.symbol, style: PaceTheme.tabular(t.titleMedium!)),
                     if (active) ...[
                       const SizedBox(width: 8),
-                      Icon(Icons.check_rounded, size: 19, color: c.sage),
+                      Icon(Icons.check_rounded, size: 19, color: c.ink),
                     ],
                   ],
                 ),
@@ -1082,8 +1103,9 @@ class SettingsScreen extends StatelessWidget {
             TextField(
               controller: ctrl,
               autofocus: true,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               style: PaceTheme.tabular(t.bodyLarge!),
               decoration: InputDecoration(
                 hintText: 'Auto',
@@ -1135,8 +1157,10 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _shareExport(BuildContext context,
-      {required bool asJson}) async {
+  Future<void> _shareExport(
+    BuildContext context, {
+    required bool asJson,
+  }) async {
     try {
       final dir = await getTemporaryDirectory();
       final ext = asJson ? 'json' : 'csv';
@@ -1151,9 +1175,8 @@ class SettingsScreen extends StatelessWidget {
       );
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Export failed: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Export failed: $e')));
       }
     }
   }
@@ -1209,18 +1232,15 @@ class SettingsScreen extends StatelessWidget {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(
-                'Imported ${parsed.transactions.length} entries',
-              ),
+              content: Text('Imported ${parsed.transactions.length} entries'),
             ),
           );
         }
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not import CSV: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not import CSV: $e')));
       }
     }
   }
@@ -1238,7 +1258,9 @@ class SettingsScreen extends StatelessWidget {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
           backgroundColor: c.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
           scrollable: true,
           title: Text('Travel mode', style: t.headlineSmall),
           content: Column(
@@ -1247,7 +1269,9 @@ class SettingsScreen extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Expanded(child: Text('Enable trip currency', style: t.bodyLarge)),
+                  Expanded(
+                    child: Text('Enable trip currency', style: t.bodyLarge),
+                  ),
                   Switch(
                     value: enabled,
                     onChanged: (v) => setD(() => enabled = v),
@@ -1282,8 +1306,9 @@ class SettingsScreen extends StatelessWidget {
               TextFormField(
                 initialValue: rateText,
                 onChanged: (value) => rateText = value,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 decoration: InputDecoration(
                   labelText: '1 $selectedCode = ? ${s.currencyCode}',
                   filled: true,
@@ -1327,8 +1352,11 @@ class SettingsScreen extends StatelessWidget {
     }
   }
 
-  Future<String?> _promptPassword(BuildContext context,
-      {required String title, required String actionLabel}) async {
+  Future<String?> _promptPassword(
+    BuildContext context, {
+    required String title,
+    required String actionLabel,
+  }) async {
     final c = context.pace;
     final t = Theme.of(context).textTheme;
     var password = '';
@@ -1380,8 +1408,10 @@ class SettingsScreen extends StatelessWidget {
     );
     if (password == null || !context.mounted) return;
     try {
-      final encrypted =
-          await PacePlatform.encryptBackup(controller.exportJson(), password);
+      final encrypted = await PacePlatform.encryptBackup(
+        controller.exportJson(),
+        password,
+      );
       final dir = await getTemporaryDirectory();
       final stamp = DateFormat('yyyy-MM-dd').format(controller.now);
       final file = File('${dir.path}/pace_backup_$stamp.pace');
@@ -1395,9 +1425,9 @@ class SettingsScreen extends StatelessWidget {
       );
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not encrypt backup: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not encrypt backup: $e')));
       }
     }
   }
@@ -1465,9 +1495,9 @@ class SettingsScreen extends StatelessWidget {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not restore backup: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not restore backup: $e')));
       }
     }
   }
@@ -1553,6 +1583,97 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
+/// Centered monogram identity block at the top of the Profile screen.
+class _ProfileHeader extends StatelessWidget {
+  const _ProfileHeader({
+    required this.name,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final String name;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  String _monogram(String value) {
+    final parts = value
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return 'P';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return (parts.first.substring(0, 1) + parts.last.substring(0, 1))
+        .toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pace;
+    final t = Theme.of(context).textTheme;
+    return Center(
+      child: InkWell(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        borderRadius: BorderRadius.circular(PaceRadii.xl),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+          child: Column(
+            children: [
+              Container(
+                width: 78,
+                height: 78,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [c.cardStart, c.cardEnd],
+                  ),
+                  boxShadow: PaceShadows.card(c.isDark),
+                ),
+                child: Center(
+                  child: Text(
+                    _monogram(name),
+                    style: TextStyle(
+                      fontFamily: PaceTheme.fontFamily,
+                      fontSize: 26,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.4,
+                      color: c.cardText,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: t.headlineSmall?.copyWith(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.4,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: t.bodySmall?.copyWith(fontSize: 12.5, color: c.muted),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SettingsRow extends StatelessWidget {
   const _SettingsRow({
     required this.icon,
@@ -1578,19 +1699,19 @@ class _SettingsRow extends StatelessWidget {
         onTap();
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
         child: Row(
           children: [
-            Icon(
-              icon,
-              size: 20,
-              color: isDanger ? c.danger : c.muted,
-            ),
+            Icon(icon, size: 20, color: isDanger ? c.danger : c.muted),
             const SizedBox(width: 16),
             Expanded(
               child: Text(
                 title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: t.bodyLarge?.copyWith(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w500,
                   color: isDanger ? c.danger : c.ink,
                 ),
               ),
@@ -1599,22 +1720,19 @@ class _SettingsRow extends StatelessWidget {
               const SizedBox(width: 12),
               ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxWidth: MediaQuery.sizeOf(context).width * 0.30,
+                  maxWidth: MediaQuery.sizeOf(context).width * 0.34,
                 ),
                 child: Text(
                   trailing,
-                  style: t.bodySmall,
+                  style: t.bodySmall?.copyWith(fontSize: 12.5, color: c.muted),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
                 ),
               ),
               const SizedBox(width: 4),
             ],
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 18,
-              color: c.muted.withValues(alpha: 0.6),
-            ),
+            Icon(Icons.chevron_right_rounded, size: 18, color: c.mutedSoft),
           ],
         ),
       ),
@@ -1642,7 +1760,7 @@ class _SettingsToggleRow extends StatelessWidget {
     final c = context.pace;
     final t = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+      padding: const EdgeInsets.fromLTRB(18, 12, 14, 12),
       child: Row(
         children: [
           Icon(icon, size: 20, color: c.muted),
@@ -1651,19 +1769,32 @@ class _SettingsToggleRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: t.bodyLarge),
-                const SizedBox(height: 1),
-                Text(subtitle, style: t.bodySmall?.copyWith(fontSize: 11.5)),
+                Text(
+                  title,
+                  style: t.bodyLarge?.copyWith(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: t.bodySmall?.copyWith(fontSize: 11.5, color: c.muted),
+                ),
               ],
             ),
           ),
           const SizedBox(width: 8),
           Transform.scale(
-            scale: 0.84,
+            scale: 0.82,
             alignment: Alignment.centerRight,
             child: Switch(
               value: value,
-              activeTrackColor: c.sage,
+              activeTrackColor: c.ink,
+              inactiveTrackColor: c.ringTrack,
+              inactiveThumbColor: c.isDark
+                  ? const Color(0xFFA1A1AA)
+                  : Colors.white,
               onChanged: (v) {
                 HapticFeedback.selectionClick();
                 onChanged(v);

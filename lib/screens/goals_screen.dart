@@ -98,9 +98,10 @@ class GoalsScreen extends StatelessWidget {
                 )
               else
                 ...goals.map((goal) {
-                  final swatch = goal.swatch;
-                  final accent =
-                      goal.isComplete ? c.sage : swatch.accent(c.isDark);
+                  final accent = c.ink;
+                  final badgeIcon = c.isDark
+                      ? const Color(0xFF0B0B0D)
+                      : Colors.white;
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 14),
                     child: PaceCard(
@@ -115,11 +116,14 @@ class GoalsScreen extends StatelessWidget {
                                 width: 38,
                                 height: 38,
                                 decoration: BoxDecoration(
-                                  color: swatch.tint(c.isDark),
-                                  shape: BoxShape.circle,
+                                  color: accent,
+                                  borderRadius: BorderRadius.circular(11),
                                 ),
-                                child: Icon(goal.icon,
-                                    size: 19, color: swatch.accent(c.isDark)),
+                                child: Icon(
+                                  goal.icon,
+                                  size: 19,
+                                  color: badgeIcon,
+                                ),
                               ),
                               const SizedBox(width: 13),
                               Expanded(
@@ -128,8 +132,9 @@ class GoalsScreen extends StatelessWidget {
                                   children: [
                                     Text(
                                       goal.name,
-                                      style: t.titleMedium
-                                          ?.copyWith(fontSize: 15),
+                                      style: t.titleMedium?.copyWith(
+                                        fontSize: 15,
+                                      ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -139,8 +144,9 @@ class GoalsScreen extends StatelessWidget {
                                           ? 'Goal reached'
                                           : '${controller.displayMoney(goal.remaining)} to go',
                                       style: t.bodySmall?.copyWith(
-                                        color:
-                                            goal.isComplete ? c.sage : c.muted,
+                                        color: goal.isComplete
+                                            ? c.sage
+                                            : c.muted,
                                         fontWeight: goal.isComplete
                                             ? FontWeight.w600
                                             : FontWeight.w500,
@@ -167,7 +173,8 @@ class GoalsScreen extends StatelessWidget {
                           PaceProgressBar(
                             progress: goal.progress,
                             color: accent,
-                            height: 6,
+                            trackColor: c.ringTrack,
+                            height: 3,
                           ),
                           const SizedBox(height: 14),
                           Wrap(
@@ -306,10 +313,8 @@ class GoalsScreen extends StatelessWidget {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _GoalEditorSheet(
-        controller: controller,
-        editing: editing,
-      ),
+      builder: (_) =>
+          _GoalEditorSheet(controller: controller, editing: editing),
     );
   }
 }
@@ -355,10 +360,7 @@ class _GoalActionChip extends StatelessWidget {
 }
 
 class _GoalEditorSheet extends StatefulWidget {
-  const _GoalEditorSheet({
-    required this.controller,
-    this.editing,
-  });
+  const _GoalEditorSheet({required this.controller, this.editing});
 
   final PaceController controller;
   final SavingsGoal? editing;
@@ -382,15 +384,15 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
     _targetCtrl = TextEditingController(
       text: e != null
           ? (e.targetAmount == e.targetAmount.roundToDouble()
-              ? e.targetAmount.toStringAsFixed(0)
-              : e.targetAmount.toStringAsFixed(2))
+                ? e.targetAmount.toStringAsFixed(0)
+                : e.targetAmount.toStringAsFixed(2))
           : '',
     );
     _savedCtrl = TextEditingController(
       text: e != null && e.savedAmount > 0
           ? (e.savedAmount == e.savedAmount.roundToDouble()
-              ? e.savedAmount.toStringAsFixed(0)
-              : e.savedAmount.toStringAsFixed(2))
+                ? e.savedAmount.toStringAsFixed(0)
+                : e.savedAmount.toStringAsFixed(2))
           : '',
     );
     _iconKey = e?.iconKey ?? 'savings';
@@ -415,8 +417,7 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
     }
     HapticFeedback.mediumImpact();
     final goal = SavingsGoal(
-      id: widget.editing?.id ??
-          'goal_${DateTime.now().microsecondsSinceEpoch}',
+      id: widget.editing?.id ?? 'goal_${DateTime.now().microsecondsSinceEpoch}',
       name: name,
       targetAmount: target,
       savedAmount: saved < 0 ? 0 : saved,
@@ -435,7 +436,6 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
     final t = Theme.of(context).textTheme;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final bottomSafe = MediaQuery.paddingOf(context).bottom;
-    final swatch = CategoryPalette.byKey(_colorKey);
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
@@ -476,8 +476,9 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
                   if (widget.editing != null)
                     IconButton(
                       onPressed: () async {
-                        await widget.controller
-                            .deleteSavingsGoal(widget.editing!.id);
+                        await widget.controller.deleteSavingsGoal(
+                          widget.editing!.id,
+                        );
                         if (context.mounted) Navigator.pop(context);
                       },
                       icon: Icon(Icons.delete_outline_rounded, color: c.danger),
@@ -506,8 +507,9 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
                   Expanded(
                     child: TextField(
                       controller: _targetCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                       style: PaceTheme.tabular(t.bodyLarge!),
                       decoration: InputDecoration(
                         labelText:
@@ -526,8 +528,9 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
                   Expanded(
                     child: TextField(
                       controller: _savedCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                       style: PaceTheme.tabular(t.bodyLarge!),
                       decoration: InputDecoration(
                         labelText: 'Saved so far',
@@ -549,8 +552,11 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
               Wrap(
                 spacing: 10,
                 runSpacing: 10,
-                children: CategoryPalette.swatches.map((s) {
+                children: CategoryPalette.swatches.asMap().entries.map((entry) {
+                  final s = entry.value;
                   final active = s.key == _colorKey;
+                  final shades = [c.ink, c.muted, c.mutedSoft, c.ringTrack];
+                  final dot = shades[entry.key % shades.length];
                   return GestureDetector(
                     onTap: () {
                       HapticFeedback.selectionClick();
@@ -561,12 +567,11 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: s.tint(c.isDark),
+                        color: c.surfaceSubtle,
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color:
-                              active ? s.accent(c.isDark) : Colors.transparent,
-                          width: 2.2,
+                          color: active ? c.ink : Colors.transparent,
+                          width: 2,
                         ),
                       ),
                       child: Center(
@@ -574,7 +579,7 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
                           width: 13,
                           height: 13,
                           decoration: BoxDecoration(
-                            color: s.accent(c.isDark),
+                            color: dot,
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -601,20 +606,17 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color:
-                            active ? swatch.tint(c.isDark) : c.surfaceSubtle,
+                        color: active ? c.ink : c.surfaceSubtle,
                         borderRadius: BorderRadius.circular(13),
-                        border: Border.all(
-                          color: active
-                              ? swatch.accent(c.isDark)
-                              : Colors.transparent,
-                          width: 1.5,
-                        ),
                       ),
                       child: Icon(
                         e.value,
                         size: 19,
-                        color: active ? swatch.accent(c.isDark) : c.muted,
+                        color: active
+                            ? (c.isDark
+                                  ? const Color(0xFF0B0B0D)
+                                  : Colors.white)
+                            : c.muted,
                       ),
                     ),
                   );

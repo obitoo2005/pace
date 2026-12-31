@@ -78,7 +78,10 @@ class _PlacesScreenState extends State<PlacesScreen> {
               ),
               const SizedBox(height: 14),
               PaceCard(
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 8,
+                ),
                 child: Row(
                   children: [
                     Expanded(
@@ -136,8 +139,11 @@ class _PlacesScreenState extends State<PlacesScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 38),
                   child: Column(
                     children: [
-                      Icon(Icons.location_on_outlined,
-                          size: 34, color: c.muted.withValues(alpha: 0.5)),
+                      Icon(
+                        Icons.location_on_outlined,
+                        size: 34,
+                        color: c.muted.withValues(alpha: 0.5),
+                      ),
                       const SizedBox(height: 10),
                       Text('No saved places yet', style: t.titleSmall),
                       const SizedBox(height: 4),
@@ -157,7 +163,9 @@ class _PlacesScreenState extends State<PlacesScreen> {
                     children: [
                       ListTile(
                         contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 2, vertical: 6),
+                          horizontal: 2,
+                          vertical: 6,
+                        ),
                         leading: PaceCategoryBadge(
                           category: cat,
                           size: 36,
@@ -174,8 +182,11 @@ class _PlacesScreenState extends State<PlacesScreen> {
                           style: t.bodySmall?.copyWith(fontSize: 12),
                         ),
                         trailing: IconButton(
-                          icon: Icon(Icons.delete_outline_rounded,
-                              size: 19, color: c.muted),
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            size: 19,
+                            color: c.muted,
+                          ),
                           onPressed: () => ctrl.deletePlace(p.id),
                         ),
                       ),
@@ -198,7 +209,9 @@ class _PlacesScreenState extends State<PlacesScreen> {
     final amtCtrl = TextEditingController(text: '6.50');
     final latCtrl = TextEditingController();
     final lngCtrl = TextEditingController();
-    String? catId = ctrl.categories.isNotEmpty ? ctrl.categories.first.id : null;
+    String? catId = ctrl.categories.isNotEmpty
+        ? ctrl.categories.first.id
+        : null;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -211,8 +224,9 @@ class _PlacesScreenState extends State<PlacesScreen> {
           child: Container(
             decoration: BoxDecoration(
               color: c.surface,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(28)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(28),
+              ),
             ),
             padding: EdgeInsets.fromLTRB(
               24,
@@ -244,8 +258,9 @@ class _PlacesScreenState extends State<PlacesScreen> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: amtCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     decoration: InputDecoration(
                       labelText: 'Default amount (${ctrl.currency.symbol})',
                       filled: true,
@@ -263,7 +278,9 @@ class _PlacesScreenState extends State<PlacesScreen> {
                         child: TextField(
                           controller: latCtrl,
                           keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true, signed: true),
+                            decimal: true,
+                            signed: true,
+                          ),
                           decoration: InputDecoration(
                             labelText: 'Latitude',
                             filled: true,
@@ -280,7 +297,9 @@ class _PlacesScreenState extends State<PlacesScreen> {
                         child: TextField(
                           controller: lngCtrl,
                           keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true, signed: true),
+                            decimal: true,
+                            signed: true,
+                          ),
                           decoration: InputDecoration(
                             labelText: 'Longitude',
                             filled: true,
@@ -296,10 +315,15 @@ class _PlacesScreenState extends State<PlacesScreen> {
                   ),
                   const SizedBox(height: 8),
                   TextButton.icon(
-                    icon: Icon(Icons.my_location_rounded,
-                        size: 16, color: c.sage),
-                    label: Text('Use current location',
-                        style: TextStyle(color: c.sage)),
+                    icon: Icon(
+                      Icons.my_location_rounded,
+                      size: 16,
+                      color: c.sage,
+                    ),
+                    label: Text(
+                      'Use current location',
+                      style: TextStyle(color: c.sage),
+                    ),
                     onPressed: () async {
                       final loc = await PacePlatform.getLastKnownLocation(
                         requestIfMissing: true,
@@ -320,7 +344,7 @@ class _PlacesScreenState extends State<PlacesScreen> {
                         label: Text(cat.name),
                         selected: catId == cat.id,
                         showCheckmark: false,
-                        selectedColor: cat.swatch.tint(c.isDark),
+                        selectedColor: c.ink,
                         backgroundColor: c.surfaceSubtle,
                         side: BorderSide.none,
                         shape: const StadiumBorder(),
@@ -343,7 +367,10 @@ class _PlacesScreenState extends State<PlacesScreen> {
                         final amt = double.tryParse(amtCtrl.text.trim()) ?? 0;
                         final lat = double.tryParse(latCtrl.text.trim());
                         final lng = double.tryParse(lngCtrl.text.trim());
-                        if (name.isEmpty || amt <= 0 || lat == null || lng == null) {
+                        if (name.isEmpty ||
+                            amt <= 0 ||
+                            lat == null ||
+                            lng == null) {
                           return;
                         }
                         PaceHaptics.saveConfirm();

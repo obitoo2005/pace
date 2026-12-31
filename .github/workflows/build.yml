@@ -90,10 +90,11 @@ jobs:
           body: |
             Preview build from branch **`feat/v2-ui-redesign`** (`main` remains untouched on stable v1.6.10).
 
-            - **Pure Daylight White & True OLED Black (`#000000`)** with surgical Royal/Cornflower Indigo accent
-            - **Today-first `$82 safe to spend today` hero** + horizontal capsule balance bar with dashed ideal-pace tick
-            - **Centered 3-destination floating pill dock** (`Home`, `Plan`, `Stats`) + rounded-square `+` button
-            - **Tactile Envelope cards** in `Plan`, **cumulative bezier Pace Curve** + 12-bar strip + borderless Top Merchants in `Stats`
-            - **Detached floating `Quick Add` sheet** with live `Save $amount` button
-            - **v2.1 Smart Coach**: 100% offline budget-aware notifications (Morning Brief, Burn-Velocity, Weekend Pre-Warning, Upcoming Bills, Cooling-Off Vault Unlock, Streaks, Sunday Digest) + anti-spam guardrails (1/day cap, quiet hours, 48h cooldown) + one-tap Home recommendations (`Move`, `Sweep`, `Track`, `Lock day`, `Mute`)
+            - **Pure Swiss Minimal redesign** — monochrome ink on pure white, matte-obsidian cards, hairline separators, Geist typography with tabular numerals for all money, percentages and keypad digits
+            - **Home**: muted period label above the large balance + positive delta pill, single-line charcoal Pace Curve, hairline recent activity, frosted floating capsule dock with centered `+`
+            - **Analytics**: `Week | Month | Year | Cal` pill switcher, large total, minimal vertical bars (light-gray inactive / solid black active), ranked category rows with hairline progress bars, Pace Curve, merchants & money flow
+            - **Plan / Budgets**: matte-black virtual card preview, hairline budget rows with obsidian rounded-square badges and ultra-thin progress bars, savings goals
+            - **Add / Edit sheet**: `Cancel` + centered title, large centered amount, `Expense | Income` pill, hairline Category / Date / Note rows, receipt & split actions, black pill CTA, borderless keypad with operator strip
+            - **Profile & Settings**: centered monogram header, uppercase section labels, hairline rows with right-side value + chevron, black pill switches
+            - **v2.1 Smart Coach** retained: 100% offline budget-aware notifications + anti-spam guardrails + one-tap Home recommendations (`Move`, `Sweep`, `Track`, `Lock day`, `Mute`)
             - Keeps 100% of v1.6 features and SQLite data intact!

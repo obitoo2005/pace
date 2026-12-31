@@ -19,18 +19,13 @@ Future<void> showQuickAddSheet(
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withValues(alpha: 0.28),
-    builder: (ctx) => _QuickAddSheet(
-      controller: controller,
-      initialText: initialText,
-    ),
+    builder: (ctx) =>
+        _QuickAddSheet(controller: controller, initialText: initialText),
   );
 }
 
 class _QuickAddSheet extends StatefulWidget {
-  const _QuickAddSheet({
-    required this.controller,
-    this.initialText,
-  });
+  const _QuickAddSheet({required this.controller, this.initialText});
 
   final PaceController controller;
   final String? initialText;
@@ -77,8 +72,9 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
     setState(() => _listening = false);
     if (text != null && text.trim().isNotEmpty) {
       _inputCtrl.text = text.trim();
-      _inputCtrl.selection =
-          TextSelection.collapsed(offset: _inputCtrl.text.length);
+      _inputCtrl.selection = TextSelection.collapsed(
+        offset: _inputCtrl.text.length,
+      );
     }
   }
 
@@ -146,7 +142,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                 Expanded(child: Text('Quick add', style: t.titleLarge)),
                 Text(
                   'Offline',
-                  style: t.bodySmall?.copyWith(fontSize: 11, color: c.sage),
+                  style: t.bodySmall?.copyWith(fontSize: 11, color: c.muted),
                 ),
               ],
             ),
@@ -162,8 +158,10 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                 hintStyle: t.bodyMedium?.copyWith(color: c.muted),
                 filled: true,
                 fillColor: c.surfaceSubtle,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(18),
                   borderSide: BorderSide.none,
@@ -172,7 +170,9 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                   tooltip: 'Voice input',
                   onPressed: _listening ? null : _voice,
                   icon: Icon(
-                    _listening ? Icons.graphic_eq_rounded : Icons.mic_none_rounded,
+                    _listening
+                        ? Icons.graphic_eq_rounded
+                        : Icons.mic_none_rounded,
                     color: _listening ? c.sage : c.muted,
                   ),
                 ),
@@ -193,16 +193,12 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                     fg: p.isIncome ? c.sage : c.ink,
                     bold: true,
                   ),
-                  _PreviewChip(
-                    label: p.title,
-                    bg: c.surfaceSubtle,
-                    fg: c.ink,
-                  ),
+                  _PreviewChip(label: p.title, bg: c.surfaceSubtle, fg: c.ink),
                   if (cat != null)
                     _PreviewChip(
                       label: cat.name,
-                      bg: cat.swatch.tint(c.isDark),
-                      fg: cat.swatch.accent(c.isDark),
+                      bg: c.surfaceSubtle,
+                      fg: c.ink,
                     ),
                   _PreviewChip(
                     label: _dateLabel(p.date),
@@ -232,7 +228,9 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                       onTap: () => _inputCtrl.text = ex,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
                           color: c.surfaceSubtle,
                           borderRadius: BorderRadius.circular(999),
@@ -252,11 +250,9 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
               height: 52,
               child: FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: p != null
-                      ? (c.isDark ? c.sage : c.ink)
-                      : c.surfaceSubtle,
+                  backgroundColor: p != null ? c.ink : c.surfaceSubtle,
                   foregroundColor: p != null
-                      ? (c.isDark ? const Color(0xFF141715) : c.background)
+                      ? (c.isDark ? c.background : Colors.white)
                       : c.muted,
                   shape: const StadiumBorder(),
                 ),

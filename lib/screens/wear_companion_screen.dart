@@ -47,9 +47,12 @@ class WearCompanionScreen extends StatelessWidget {
                   width: 196,
                   height: 196,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0E1110),
+                    color: const Color(0xFF0E0E10),
                     shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFF242A26), width: 6),
+                    border: Border.all(
+                      color: const Color(0xFF232326),
+                      width: 6,
+                    ),
                   ),
                   child: CustomPaint(
                     painter: _WatchRingPainter(percent: pct, isOver: isOver),
@@ -63,7 +66,7 @@ class WearCompanionScreen extends StatelessWidget {
                               fontFamily: PaceTheme.fontFamily,
                               fontSize: 9.5,
                               letterSpacing: 2.0,
-                              color: const Color(0xFF7B857F),
+                              color: const Color(0xFF8E8E93),
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -76,8 +79,8 @@ class WearCompanionScreen extends StatelessWidget {
                               const TextStyle(
                                 fontFamily: PaceTheme.fontFamily,
                                 fontSize: 24,
-                                fontWeight: FontWeight.w500,
-                                color: Color(0xFFF4F1EA),
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFFF5F5F5),
                               ),
                             ),
                           ),
@@ -89,7 +92,7 @@ class WearCompanionScreen extends StatelessWidget {
                             style: const TextStyle(
                               fontFamily: PaceTheme.fontFamily,
                               fontSize: 11,
-                              color: Color(0xFF7FB096),
+                              color: Color(0xFFA1A1AA),
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -112,35 +115,37 @@ class WearCompanionScreen extends StatelessWidget {
               _CompanionRow(
                 icon: Icons.widgets_outlined,
                 title: 'Pace Mini Dot Ring widget (2×1)',
-                subtitle:
-                    'Added! Long-press your Android home screen → Widgets → Pace Mini Dot Ring.',
+                subtitle: 'Added! Long-press your Android home screen → Widgets → Pace Mini Dot Ring.',
               ),
               Divider(height: 1, color: c.divider),
               _CompanionRow(
                 icon: Icons.show_chart_rounded,
                 title: 'Pace Sparkline widget (4×2)',
-                subtitle:
-                    'Shows your 14-day burn-rate curve and top 2 one-tap quick-log pills.',
+                subtitle: 'Shows your 14-day burn-rate curve and top 2 one-tap quick-log pills.',
               ),
               Divider(height: 1, color: c.divider),
               _CompanionRow(
                 icon: Icons.touch_app_outlined,
                 title: 'Quick Settings Tile',
-                subtitle:
-                    'Edit your Android shade tiles and drag "Log expense" into the top row.',
+                subtitle: 'Edit your Android shade tiles and drag "Log expense" into the top row.',
               ),
               Divider(height: 1, color: c.divider),
               ListTile(
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 2,
+                  vertical: 6,
+                ),
                 leading: Icon(Icons.nfc_rounded, color: c.sage, size: 22),
                 title: Text('NFC Tag Instant Logger', style: t.titleSmall),
                 subtitle: Text(
                   'Tap a \$0.30 sticker near your coffee bar to log without unlocking menus.',
                   style: t.bodySmall?.copyWith(fontSize: 12),
                 ),
-                trailing:
-                    Icon(Icons.chevron_right_rounded, color: c.muted, size: 20),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  color: c.muted,
+                  size: 20,
+                ),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => NfcLoggerScreen(controller: controller),
@@ -184,7 +189,10 @@ class _CompanionRow extends StatelessWidget {
               children: [
                 Text(title, style: t.titleSmall),
                 const SizedBox(height: 3),
-                Text(subtitle, style: t.bodySmall?.copyWith(fontSize: 12, height: 1.35)),
+                Text(
+                  subtitle,
+                  style: t.bodySmall?.copyWith(fontSize: 12, height: 1.35),
+                ),
               ],
             ),
           ),
@@ -206,10 +214,11 @@ class _WatchRingPainter extends CustomPainter {
     final cy = size.height / 2;
     final r = size.width * 0.41;
     final lit = ((percent / 100.0) * 12).round().clamp(0, 12);
-    final activeColor =
-        isOver ? const Color(0xFFD67A72) : const Color(0xFF7FB096);
-    const dimColor = Color(0xFF262D29);
-    const ivory = Color(0xFFF4F1EA);
+    final activeColor = isOver
+        ? const Color(0xFFF97066)
+        : const Color(0xFFA1A1AA);
+    const dimColor = Color(0xFF2A2A2E);
+    const ivory = Color(0xFFF5F5F5);
 
     for (var i = 0; i < 12; i++) {
       final ang = (-90 + i * 30) * math.pi / 180;

@@ -128,7 +128,9 @@ class WalletsScreen extends StatelessWidget {
                 )
               else
                 ...wallets.map((w) {
-                  final swatch = w.swatch;
+                  final badgeInk = c.isDark
+                      ? const Color(0xFF0B0B0D)
+                      : Colors.white;
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: PaceCard(
@@ -140,14 +142,10 @@ class WalletsScreen extends StatelessWidget {
                             width: 40,
                             height: 40,
                             decoration: BoxDecoration(
-                              color: swatch.tint(c.isDark),
-                              shape: BoxShape.circle,
+                              color: c.ink,
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                            child: Icon(
-                              w.icon,
-                              size: 20,
-                              color: swatch.accent(c.isDark),
-                            ),
+                            child: Icon(w.icon, size: 20, color: badgeInk),
                           ),
                           const SizedBox(width: 14),
                           Expanded(
@@ -322,21 +320,29 @@ class WalletsScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 10,
-                      children: CategoryPalette.swatches.map((s) {
+                      children: CategoryPalette.swatches.asMap().entries.map((
+                        entry,
+                      ) {
+                        final s = entry.value;
                         final active = s.key == colorKey;
+                        final shades = [
+                          c.ink,
+                          c.muted,
+                          c.mutedSoft,
+                          c.ringTrack,
+                        ];
+                        final dot = shades[entry.key % shades.length];
                         return GestureDetector(
                           onTap: () => setSheetState(() => colorKey = s.key),
                           child: Container(
                             width: 34,
                             height: 34,
                             decoration: BoxDecoration(
-                              color: s.tint(c.isDark),
+                              color: c.surfaceSubtle,
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: active
-                                    ? s.accent(c.isDark)
-                                    : Colors.transparent,
-                                width: 2.2,
+                                color: active ? c.ink : Colors.transparent,
+                                width: 2,
                               ),
                             ),
                             child: Center(
@@ -344,7 +350,7 @@ class WalletsScreen extends StatelessWidget {
                                 width: 12,
                                 height: 12,
                                 decoration: BoxDecoration(
-                                  color: s.accent(c.isDark),
+                                  color: dot,
                                   shape: BoxShape.circle,
                                 ),
                               ),

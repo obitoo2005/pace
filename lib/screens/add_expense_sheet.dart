@@ -86,19 +86,20 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
     _isIncome = e?.isIncome ?? false;
     _useTravelCurrency = e != null
         ? (s.travelModeEnabled &&
-            e.originalCurrency == s.travelCurrencyCode &&
-            e.originalAmount != null &&
-            e.originalCurrency != s.currencyCode)
+              e.originalCurrency == s.travelCurrencyCode &&
+              e.originalAmount != null &&
+              e.originalCurrency != s.currencyCode)
         : s.travelModeEnabled;
     final initAmt = (_useTravelCurrency && e?.originalAmount != null)
         ? e!.originalAmount!
         : e?.amount;
     _rawAmount = initAmt != null
         ? (initAmt == initAmt.roundToDouble()
-            ? initAmt.toStringAsFixed(0)
-            : initAmt.toStringAsFixed(2))
+              ? initAmt.toStringAsFixed(0)
+              : initAmt.toStringAsFixed(2))
         : '';
-    _categoryId = e?.categoryId ??
+    _categoryId =
+        e?.categoryId ??
         widget.presetCategoryId ??
         (cats.isNotEmpty ? cats.first.id : null);
     _date = e?.date ?? widget.presetDate ?? widget.controller.now;
@@ -109,8 +110,8 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
     _noteCtrl = TextEditingController(
       text: e != null
           ? (e.note.isNotEmpty
-              ? e.note
-              : (e.title == _catName(e.categoryId) ? '' : initialNote))
+                ? e.note
+                : (e.title == _catName(e.categoryId) ? '' : initialNote))
           : '',
     );
     _showNoteField = _noteCtrl.text.isNotEmpty;
@@ -129,8 +130,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
     }
   }
 
-  String _catName(String? id) =>
-      widget.controller.categoryById(id)?.name ?? '';
+  String _catName(String? id) => widget.controller.categoryById(id)?.name ?? '';
 
   @override
   void dispose() {
@@ -143,8 +143,10 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
 
   double get _parsedAmount {
     if (_hasMathOp) {
-      return (MathExpressionEvaluator.evaluate(_rawAmount) ?? 0.0)
-          .clamp(0.0, 99999999.0);
+      return (MathExpressionEvaluator.evaluate(_rawAmount) ?? 0.0).clamp(
+        0.0,
+        99999999.0,
+      );
     }
     return double.tryParse(_rawAmount) ?? 0.0;
   }
@@ -245,10 +247,14 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
   // Editing a note or splitting a past purchase must retain its original rate.
   bool get _keepConversion {
     final item = widget.editing;
-    if (item == null || item.originalCurrency == null || item.originalAmount == null) {
+    if (item == null ||
+        item.originalCurrency == null ||
+        item.originalAmount == null) {
       return false;
     }
-    if (_usingTravel && item.originalCurrency != widget.controller.settings.travelCurrencyCode) {
+    if (_usingTravel &&
+        item.originalCurrency !=
+            widget.controller.settings.travelCurrencyCode) {
       return false;
     }
     final initial = _usingTravel ? item.originalAmount! : item.amount;
@@ -281,8 +287,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
         : (widget.controller.categoryById(_categoryId)?.name ?? 'Expense');
     final title = note.isNotEmpty ? note : fallbackTitle;
     final item = TransactionItem(
-      id: widget.editing?.id ??
-          'tx_${DateTime.now().microsecondsSinceEpoch}',
+      id: widget.editing?.id ?? 'tx_${DateTime.now().microsecondsSinceEpoch}',
       title: title,
       amount: homeAmt,
       isIncome: _isIncome,
@@ -290,15 +295,21 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
       date: _date,
       note: note,
       receiptPath: _receiptPath,
-      isReimbursable: _isIncome ? false : (_isReimbursable || _splits.any((sp) => !sp.settled)),
+      isReimbursable: _isIncome
+          ? false
+          : (_isReimbursable || _splits.any((sp) => !sp.settled)),
       splits: _isIncome ? const [] : _splits,
       walletId: editing?.walletId,
       originalCurrency: keepConversion
           ? editing!.originalCurrency
-          : usingTravel ? s.travelCurrencyCode : null,
+          : usingTravel
+          ? s.travelCurrencyCode
+          : null,
       originalAmount: keepConversion
           ? editing!.originalAmount
-          : usingTravel ? enteredAmt : null,
+          : usingTravel
+          ? enteredAmt
+          : null,
       createdAt: widget.editing?.createdAt ?? DateTime.now(),
     );
     await widget.controller.saveTransaction(item);
@@ -333,8 +344,10 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
             ListTile(
               leading: Icon(Icons.document_scanner_outlined, color: c.sage),
               title: Text('Scan receipt (camera)', style: t.bodyLarge),
-              subtitle: Text('Offline auto-fill total, merchant & date',
-                  style: t.bodySmall),
+              subtitle: Text(
+                'Offline auto-fill total, merchant & date',
+                style: t.bodySmall,
+              ),
               onTap: () => Navigator.pop(ctx, ImageSource.camera),
             ),
             ListTile(
@@ -411,7 +424,9 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
       });
       HapticFeedback.mediumImpact();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Receipt scanned offline — please review')),
+        const SnackBar(
+          content: Text('Receipt scanned offline — please review'),
+        ),
       );
     } finally {
       if (mounted) setState(() => _scanningOcr = false);
@@ -435,7 +450,9 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
           backgroundColor: c.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
           scrollable: true,
           title: Text('Pending / Split', style: t.headlineSmall),
           content: Column(
@@ -513,7 +530,8 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                 foregroundColor: c.background,
                 shape: const StadiumBorder(),
               ),
-              onPressed: () => Navigator.pop(ctx, mode == 0 ? 'pending' : 'split'),
+              onPressed: () =>
+                  Navigator.pop(ctx, mode == 0 ? 'pending' : 'split'),
               child: const Text('Apply'),
             ),
           ],
@@ -615,6 +633,93 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
     });
   }
 
+  Future<void> _pickCategory() async {
+    final c = context.pace;
+    final t = Theme.of(context).textTheme;
+    final categories = widget.controller.categories;
+    if (categories.isEmpty) return;
+    HapticFeedback.selectionClick();
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(PaceRadii.xxl),
+        ),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 12, 22, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: c.divider,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Category',
+                style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 8),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: categories.length,
+                  separatorBuilder: (_, _) =>
+                      Divider(height: 1, color: c.divider),
+                  itemBuilder: (_, i) {
+                    final cat = categories[i];
+                    final selected = cat.id == _categoryId;
+                    return InkWell(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _categoryId = cat.id);
+                        Navigator.pop(ctx);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        child: Row(
+                          children: [
+                            PaceCategoryBadge(
+                              category: cat,
+                              size: 38,
+                              iconSize: 18,
+                            ),
+                            const SizedBox(width: 13),
+                            Expanded(
+                              child: Text(
+                                cat.name,
+                                style: t.bodyLarge?.copyWith(
+                                  fontWeight: selected
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            if (selected)
+                              Icon(Icons.check_rounded, size: 19, color: c.ink),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.pace;
@@ -627,159 +732,191 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
     final bottomSafe = MediaQuery.paddingOf(context).bottom;
     final screenH = MediaQuery.sizeOf(context).height;
     final isCompactH = screenH < 720;
-    final categories = widget.controller.categories;
     final presets = widget.editing == null && !_isIncome && !isCompactH
         ? widget.controller.frequentPresets
         : const <QuickPreset>[];
-    final showTravelToggle = s.travelModeEnabled && s.travelCurrencyCode != s.currencyCode;
-    final mathEval = _hasMathOp ? MathExpressionEvaluator.evaluate(_rawAmount) : null;
+    final showTravelToggle =
+        s.travelModeEnabled && s.travelCurrencyCode != s.currencyCode;
+    final mathEval = _hasMathOp
+        ? MathExpressionEvaluator.evaluate(_rawAmount)
+        : null;
+    final selectedCat = _isIncome
+        ? null
+        : widget.controller.categoryById(_categoryId);
+    final onInk = c.isDark ? const Color(0xFF0B0B0D) : Colors.white;
+    final rowH = isCompactH ? 40.0 : 46.0;
+    final noteText = _noteCtrl.text.trim();
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        12,
-        isCompactH ? 24 : 42,
-        12,
-        bottomInset > 0
-            ? bottomInset + 8
-            : (bottomSafe > 0 ? bottomSafe + 10 : 14),
-      ),
-      child: Container(
-        decoration: BoxDecoration(
-          color: c.isDark ? c.surface : const Color(0xFFFFFFFF),
-          borderRadius: BorderRadius.circular(32),
-          border: Border.all(
-            color: c.isDark ? c.border : const Color(0xFFE6E8EC),
-            width: 0.9,
+      padding: EdgeInsets.only(top: isCompactH ? 14 : 30, bottom: bottomInset),
+      child: SingleChildScrollView(
+        physics: const ClampingScrollPhysics(),
+        child: Container(
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(PaceRadii.xxl),
+            ),
           ),
-          boxShadow: c.isDark
-              ? null
-              : [
-                  BoxShadow(
-                    color: const Color(0xFF0F1012).withValues(alpha: 0.12),
-                    blurRadius: 32,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 12),
-            // Drag handle
-            Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: c.divider,
-                borderRadius: BorderRadius.circular(2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(height: isCompactH ? 8 : 10),
+              // Drag handle
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: c.divider,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-            const SizedBox(height: 14),
+              SizedBox(height: isCompactH ? 4 : 6),
 
-            // Top row: Quick voice/text | Expense/Income | Delete
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 40,
-                    child: widget.editing == null
-                        ? IconButton(
-                            tooltip: 'Quick voice/text add',
-                            onPressed: () {
-                              Navigator.pop(context);
-                              showQuickAddSheet(
-                                context,
-                                controller: widget.controller,
-                              );
-                            },
-                            icon: Icon(
-                              Icons.mic_none_rounded,
-                              color: c.muted,
-                              size: 21,
+              // ── Header: Cancel · centered title · mic / delete
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: SizedBox(
+                  height: isCompactH ? 38 : 44,
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 68,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            style: TextButton.styleFrom(
+                              foregroundColor: c.muted,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              minimumSize: const Size(0, 38),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              textStyle: const TextStyle(
+                                fontFamily: PaceTheme.fontFamily,
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
-                          )
-                        : null,
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: PaceSegmentedToggle(
-                          options: const ['Expense', 'Income'],
-                          selectedIndex: _isIncome ? 1 : 0,
-                          onChanged: (idx) =>
-                              setState(() => _isIncome = idx == 1),
-                        ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 40,
-                    child: widget.editing != null
-                        ? IconButton(
-                            onPressed: _delete,
-                            icon: Icon(
-                              Icons.delete_outline_rounded,
-                              color: c.danger,
-                              size: 22,
-                            ),
-                            tooltip: 'Delete',
-                          )
-                        : null,
-                  ),
-                ],
-              ),
-            ),
-
-            // Quick-add learned presets
-            if (presets.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 30,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  itemCount: presets.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 6),
-                  itemBuilder: (_, i) {
-                    final p = presets[i];
-                    return GestureDetector(
-                      onTap: () => _applyPreset(p),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: c.surfaceSubtle.withValues(alpha: 0.9),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          '${p.title} · ${widget.controller.displayMoney(p.amount)}',
-                          style: PaceTheme.tabular(
-                            TextStyle(
-                              fontFamily: PaceTheme.fontFamily,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w500,
-                              color: c.muted,
+                            child: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('Cancel'),
                             ),
                           ),
                         ),
                       ),
-                    );
-                  },
+                      Expanded(
+                        child: Text(
+                          widget.editing != null
+                              ? 'Edit Expense'
+                              : 'New Expense',
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: t.titleMedium?.copyWith(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 68,
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: widget.editing == null
+                              ? IconButton(
+                                  tooltip: 'Quick voice/text add',
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 36,
+                                    minHeight: 36,
+                                  ),
+                                  onPressed: () {
+                                    Navigator.pop(context);
+                                    showQuickAddSheet(
+                                      context,
+                                      controller: widget.controller,
+                                    );
+                                  },
+                                  icon: Icon(
+                                    Icons.mic_none_rounded,
+                                    color: c.muted,
+                                    size: 21,
+                                  ),
+                                )
+                              : IconButton(
+                                  onPressed: _delete,
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 36,
+                                    minHeight: 36,
+                                  ),
+                                  tooltip: 'Delete',
+                                  icon: Icon(
+                                    Icons.delete_outline_rounded,
+                                    color: c.danger,
+                                    size: 21,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ],
 
-            // Giant serene centered amount (+ live math preview + travel currency chip)
-            Flexible(
-              child: Padding(
+              // Quick-add learned presets (roomy screens only)
+              if (presets.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                SizedBox(
+                  height: 30,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: PaceSpacing.screenH,
+                    ),
+                    itemCount: presets.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 6),
+                    itemBuilder: (_, i) {
+                      final p = presets[i];
+                      return GestureDetector(
+                        onTap: () => _applyPreset(p),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(PaceRadii.pill),
+                          ),
+                          child: Text(
+                            '${p.title} · ${widget.controller.displayMoney(p.amount)}',
+                            style: PaceTheme.tabular(
+                              TextStyle(
+                                fontFamily: PaceTheme.fontFamily,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                                color: c.muted,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+
+              // ── Large centered amount (+ live math preview / travel chip)
+              Padding(
                 padding: EdgeInsets.symmetric(
-                  vertical: isCompactH ? 12 : 20,
                   horizontal: 24,
+                  vertical: isCompactH ? 6 : 12,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -797,24 +934,27 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                             style: PaceTheme.tabular(
                               TextStyle(
                                 fontFamily: PaceTheme.fontFamily,
-                                fontSize: _hasMathOp ? 36 : 48,
-                                fontWeight: FontWeight.w500,
-                                letterSpacing: -1.6,
+                                fontSize: _hasMathOp
+                                    ? (isCompactH ? 32 : 36)
+                                    : (isCompactH ? 42 : 50),
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -1.8,
+                                height: 1.12,
                                 color: _rawAmount.isEmpty
-                                    ? c.muted.withValues(alpha: 0.45)
-                                    : (_isIncome ? c.sage : c.ink),
+                                    ? c.mutedSoft.withValues(alpha: 0.7)
+                                    : c.ink,
                               ),
                             ),
                           ),
                           AnimatedOpacity(
-                            opacity: _cursorOn ? 0.65 : 0.0,
+                            opacity: _cursorOn ? 0.7 : 0.0,
                             duration: const Duration(milliseconds: 120),
                             child: Container(
                               width: 2,
-                              height: 32,
+                              height: isCompactH ? 28 : 34,
                               margin: const EdgeInsets.only(left: 4),
                               decoration: BoxDecoration(
-                                color: _isIncome ? c.sage : c.ink,
+                                color: c.ink,
                                 borderRadius: BorderRadius.circular(1),
                               ),
                             ),
@@ -827,19 +967,20 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                       Text(
                         '= ${widget.controller.formatMoney(mathEval, overrideCurrencyCode: cur.code)}',
                         style: PaceTheme.tabular(
-                          t.bodySmall!.copyWith(
-                            color: c.sage,
+                          t.bodySmall?.copyWith(
+                            color: c.ink,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ] else if (showTravelToggle) ...[
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 5),
                       GestureDetector(
                         onTap: () {
                           HapticFeedback.selectionClick();
                           setState(
-                              () => _useTravelCurrency = !_useTravelCurrency);
+                            () => _useTravelCurrency = !_useTravelCurrency,
+                          );
                         },
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -847,8 +988,8 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: c.sageMist,
-                            borderRadius: BorderRadius.circular(999),
+                            color: c.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(PaceRadii.pill),
                           ),
                           child: Text(
                             _useTravelCurrency
@@ -856,7 +997,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                                 : 'Tap to log in ${s.travelCurrencyCode}',
                             style: t.bodySmall?.copyWith(
                               fontSize: 11,
-                              color: c.sage,
+                              color: c.ink,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -866,346 +1007,430 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
                   ],
                 ),
               ),
-            ),
 
-            // Horizontal pastel category chips
-            if (!_isIncome && categories.isNotEmpty)
-              SizedBox(
-                height: 44,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  itemCount: categories.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (_, i) {
-                    final cat = categories[i];
-                    final selected = cat.id == _categoryId;
-                    return GestureDetector(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _categoryId = cat.id);
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 9,
-                        ),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? (c.isDark ? const Color(0xFFF5F6F8) : c.ink)
-                              : (c.isDark ? c.surfaceSubtle : c.surface),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Row(
+              // ── Expense | Income pill segmented control
+              PaceSegmentedToggle(
+                options: const ['Expense', 'Income'],
+                selectedIndex: _isIncome ? 1 : 0,
+                compact: isCompactH,
+                onChanged: (idx) => setState(() => _isIncome = idx == 1),
+              ),
+              SizedBox(height: isCompactH ? 8 : 12),
+
+              // ── Hairline detail rows: Category · Date · Note
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: PaceSpacing.screenH,
+                ),
+                child: Column(
+                  children: [
+                    if (!_isIncome)
+                      _SheetDetailRow(
+                        height: rowH,
+                        label: 'Category',
+                        onTap: _pickCategory,
+                        trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              cat.name.split(' ').first,
-                              style: TextStyle(
-                                fontFamily: PaceTheme.fontFamily,
-                                fontSize: 13,
-                                fontWeight: selected
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                                color: selected
-                                    ? (c.isDark
-                                        ? const Color(0xFF000000)
-                                        : Colors.white)
-                                    : c.ink,
+                            if (selectedCat != null) ...[
+                              PaceCategoryBadge(
+                                category: selectedCat,
+                                size: 24,
+                                iconSize: 13,
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            Flexible(
+                              child: Text(
+                                selectedCat?.name ?? 'Select',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: t.bodyMedium?.copyWith(
+                                  fontSize: 14,
+                                  color: c.ink,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                             ),
                           ],
                         ),
                       ),
-                    );
-                  },
-                ),
-              ),
-
-            const SizedBox(height: 14),
-
-            // Note · Date · Receipt · Split line
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: _showNoteField
-                  ? Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _noteCtrl,
-                            autofocus: widget.editing == null,
-                            textCapitalization: TextCapitalization.sentences,
-                            textInputAction: TextInputAction.done,
-                            style: t.bodyMedium,
-                            decoration: InputDecoration(
-                              hintText: 'What was this for?',
-                              hintStyle:
-                                  t.bodyMedium?.copyWith(color: c.muted),
-                              isDense: true,
-                              border: InputBorder.none,
-                              contentPadding:
-                                  const EdgeInsets.symmetric(vertical: 8),
-                            ),
-                            onSubmitted: (_) =>
-                                setState(() => _showNoteField = false),
+                    _SheetDetailRow(
+                      height: rowH,
+                      label: 'Date',
+                      value: _formatDateLabel(_date),
+                      onTap: _pickDate,
+                    ),
+                    if (_showNoteField)
+                      Container(
+                        constraints: BoxConstraints(minHeight: rowH),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: c.divider, width: 1),
                           ),
                         ),
-                        IconButton(
-                          tooltip: 'Done editing note',
-                          onPressed: () => setState(() => _showNoteField = false),
-                          icon: Icon(Icons.check_rounded, color: c.sage),
-                        ),
-                        if (_scanningOcr)
-                          const Padding(
-                            padding: EdgeInsets.only(right: 6),
-                            child: SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          ),
-                        TextButton(
-                          onPressed: _pickDate,
-                          child: Text(
-                            _formatDateLabel(_date),
-                            style: t.bodySmall?.copyWith(
-                              color: c.sage,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    )
-                  : FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          GestureDetector(
-                            onTap: () => setState(() => _showNoteField = true),
-                            child: Text(
-                              _noteCtrl.text.trim().isEmpty ? 'Add a note' : 'Edit note',
-                              style: t.bodyMedium?.copyWith(
+                        child: Row(
+                          children: [
+                            Text(
+                              'Note',
+                              style: t.bodySmall?.copyWith(
+                                fontSize: 13,
                                 color: c.muted,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: Text('·', style: TextStyle(color: c.muted)),
-                          ),
-                          GestureDetector(
-                            onTap: _pickDate,
-                            child: Text(
-                              _formatDateLabel(_date),
-                              style: t.bodyMedium?.copyWith(
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: TextField(
+                                controller: _noteCtrl,
+                                autofocus: widget.editing == null,
+                                textCapitalization:
+                                    TextCapitalization.sentences,
+                                textInputAction: TextInputAction.done,
+                                style: t.bodyMedium?.copyWith(
+                                  fontSize: 14,
+                                  color: c.ink,
+                                ),
+                                decoration: InputDecoration(
+                                  hintText: 'What was this for?',
+                                  hintStyle: t.bodyMedium?.copyWith(
+                                    color: c.mutedSoft,
+                                    fontSize: 14,
+                                  ),
+                                  isDense: true,
+                                  filled: false,
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                  ),
+                                ),
+                                onSubmitted: (_) =>
+                                    setState(() => _showNoteField = false),
+                              ),
+                            ),
+                            if (_scanningOcr)
+                              const Padding(
+                                padding: EdgeInsets.only(right: 6),
+                                child: SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              ),
+                            IconButton(
+                              tooltip: 'Done editing note',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () =>
+                                  setState(() => _showNoteField = false),
+                              icon: Icon(
+                                Icons.check_rounded,
                                 color: c.ink,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: Text('·', style: TextStyle(color: c.muted)),
-                          ),
-                          if (_receiptPath != null)
-                            GestureDetector(
-                              onTap: _previewReceipt,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(6),
-                                    child: Image.file(
-                                      File(_receiptPath!),
-                                      width: 22,
-                                      height: 22,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) => Icon(
-                                        Icons.receipt_outlined,
-                                        size: 16,
-                                        color: c.sage,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  GestureDetector(
-                                    onTap: () =>
-                                        setState(() => _receiptPath = null),
-                                    child: Icon(
-                                      Icons.close_rounded,
-                                      size: 15,
-                                      color: c.muted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            )
-                          else
-                            GestureDetector(
-                              onTap: _pickReceipt,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.document_scanner_outlined,
-                                    size: 15,
-                                    color: c.muted,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    _scanningOcr ? 'Scanning...' : 'Receipt',
-                                    style: t.bodyMedium?.copyWith(
-                                      color: c.muted,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          if (!_isIncome) ...[
-                            Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 8),
-                              child:
-                                  Text('·', style: TextStyle(color: c.muted)),
-                            ),
-                            GestureDetector(
-                              onTap: _editSplits,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    _isReimbursable
-                                        ? Icons.schedule_rounded
-                                        : Icons.swap_horiz_rounded,
-                                    size: 15,
-                                    color:
-                                        _isReimbursable ? c.amber : c.muted,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    _splits.isNotEmpty
-                                        ? 'Split (${_splits.length + 1})'
-                                        : (_isReimbursable ? 'Pending' : 'Split'),
-                                    style: t.bodyMedium?.copyWith(
-                                      color:
-                                          _isReimbursable ? c.amber : c.muted,
-                                      fontWeight: _isReimbursable
-                                          ? FontWeight.w600
-                                          : FontWeight.w500,
-                                    ),
-                                  ),
-                                ],
+                                size: 20,
                               ),
                             ),
                           ],
-                        ],
+                        ),
+                      )
+                    else
+                      _SheetDetailRow(
+                        height: rowH,
+                        label: 'Note',
+                        value: noteText.isEmpty ? 'Add a note' : noteText,
+                        mutedValue: noteText.isEmpty,
+                        onTap: () => setState(() => _showNoteField = true),
+                      ),
+                  ],
+                ),
+              ),
+
+              // ── Hairline action row: Receipt · Split / Pending
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: PaceSpacing.screenH,
+                ),
+                child: Container(
+                  height: isCompactH ? 38 : 42,
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: c.divider, width: 1),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(child: _buildReceiptAction(c, t)),
+                      if (!_isIncome) ...[
+                        Container(width: 1, height: 18, color: c.divider),
+                        Expanded(child: _buildSplitAction(c, t)),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              SizedBox(height: isCompactH ? 8 : 12),
+
+              // ── Full-width ink pill CTA
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: PaceSpacing.screenH,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: isCompactH ? 46 : 52,
+                  child: FilledButton(
+                    onPressed: _parsedAmount > 0 ? _save : null,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: c.ink,
+                      disabledBackgroundColor: c.isDark
+                          ? c.surfaceSubtle
+                          : const Color(0xFFE5E7EB),
+                      foregroundColor: onInk,
+                      disabledForegroundColor: c.muted,
+                      shape: const StadiumBorder(),
+                      elevation: 0,
+                    ),
+                    child: Text(
+                      _parsedAmount > 0
+                          ? '${widget.editing != null ? 'Update' : 'Save'} ${widget.controller.formatMoney(_parsedAmount, overrideCurrencyCode: cur.code)}'
+                          : (widget.editing != null ? 'Update' : 'Save'),
+                      style: PaceTheme.tabular(
+                        const TextStyle(
+                          fontFamily: PaceTheme.fontFamily,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-            ),
+                  ),
+                ),
+              ),
 
-            const SizedBox(height: 12),
-
-            // Inline math operator strip + numeric keypad
-            if (bottomInset < 40) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 22),
-                child: Row(
-                  children: ['+', '-', '×', '÷', '='].map((op) {
-                    final activeOp = op == '=' && _hasMathOp;
-                    return Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => _onKey(op),
-                          child: Container(
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: activeOp ? c.sageMist : c.surfaceSubtle,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Center(
-                              child: Text(
-                                op,
-                                style: TextStyle(
-                                  fontFamily: PaceTheme.fontFamily,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  color: activeOp ? c.sage : c.muted,
+              // ── Inline math operator strip + borderless numeric keypad
+              if (bottomInset < 40) ...[
+                SizedBox(height: isCompactH ? 6 : 10),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Row(
+                    children: ['+', '-', '×', '÷', '='].map((op) {
+                      final activeOp = op == '=' && _hasMathOp;
+                      return Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () => _onKey(op),
+                            child: Container(
+                              height: isCompactH ? 26 : 30,
+                              decoration: BoxDecoration(
+                                color: activeOp ? c.ink : Colors.transparent,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  op,
+                                  style: TextStyle(
+                                    fontFamily: PaceTheme.fontFamily,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w500,
+                                    color: activeOp ? onInk : c.muted,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    );
-                  }).toList(),
+                      );
+                    }).toList(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: Column(
-                  children: [
-                    _KeypadRow(
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Column(
+                    children: [
+                      _KeypadRow(
                         keys: const ['1', '2', '3'],
                         onKey: _onKey,
-                        height: isCompactH ? 44 : 50),
-                    _KeypadRow(
+                        height: isCompactH ? 36 : 46,
+                      ),
+                      _KeypadRow(
                         keys: const ['4', '5', '6'],
                         onKey: _onKey,
-                        height: isCompactH ? 44 : 50),
-                    _KeypadRow(
+                        height: isCompactH ? 36 : 46,
+                      ),
+                      _KeypadRow(
                         keys: const ['7', '8', '9'],
                         onKey: _onKey,
-                        height: isCompactH ? 44 : 50),
-                    _KeypadRow(
+                        height: isCompactH ? 36 : 46,
+                      ),
+                      _KeypadRow(
                         keys: const ['.', '0', 'back'],
                         onKey: _onKey,
-                        height: isCompactH ? 44 : 50),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-            ],
-
-            // Save button
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
-              child: SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: FilledButton(
-                  onPressed: _parsedAmount > 0 ? _save : null,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: c.isDark ? const Color(0xFFF5F6F8) : c.ink,
-                    disabledBackgroundColor: c.surfaceSubtle,
-                    foregroundColor: c.isDark ? const Color(0xFF000000) : Colors.white,
-                    disabledForegroundColor: c.muted,
-                    shape: const StadiumBorder(),
-                    elevation: 0,
-                  ),
-                  child: Text(
-                    _parsedAmount > 0
-                        ? '${widget.editing != null ? 'Update' : 'Save'} ${widget.controller.formatMoney(_parsedAmount, overrideCurrencyCode: cur.code)}'
-                        : (widget.editing != null ? 'Update' : 'Save'),
-                    style: PaceTheme.tabular(
-                      const TextStyle(
-                        fontFamily: PaceTheme.fontFamily,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w600,
+                        height: isCompactH ? 36 : 46,
                       ),
-                    ),
+                    ],
                   ),
                 ),
+                SizedBox(height: isCompactH ? 4 : 6),
+              ] else
+                SizedBox(height: isCompactH ? 8 : 12),
+
+              SizedBox(
+                height: bottomSafe > 0
+                    ? bottomSafe + 8
+                    : (isCompactH ? 10 : 14),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReceiptAction(PaceColors c, TextTheme t) {
+    final hasReceipt = _receiptPath != null;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: hasReceipt ? _previewReceipt : _pickReceipt,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (_scanningOcr)
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          else if (hasReceipt)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(5),
+              child: Image.file(
+                File(_receiptPath!),
+                width: 22,
+                height: 22,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) =>
+                    Icon(Icons.receipt_outlined, size: 16, color: c.muted),
+              ),
+            )
+          else
+            Icon(Icons.document_scanner_outlined, size: 16, color: c.muted),
+          const SizedBox(width: 6),
+          Text(
+            _scanningOcr ? 'Scanning...' : 'Receipt',
+            style: t.bodyMedium?.copyWith(
+              fontSize: 13.5,
+              color: hasReceipt ? c.ink : c.muted,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          if (hasReceipt) ...[
+            const SizedBox(width: 2),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _receiptPath = null),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Icon(Icons.close_rounded, size: 15, color: c.muted),
               ),
             ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSplitAction(PaceColors c, TextTheme t) {
+    final active = _isReimbursable;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _editSplits,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            active ? Icons.schedule_rounded : Icons.swap_horiz_rounded,
+            size: 16,
+            color: active ? c.ink : c.muted,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            _splits.isNotEmpty
+                ? 'Split (${_splits.length + 1})'
+                : (active ? 'Pending' : 'Split'),
+            style: t.bodyMedium?.copyWith(
+              fontSize: 13.5,
+              color: active ? c.ink : c.muted,
+              fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SheetDetailRow extends StatelessWidget {
+  const _SheetDetailRow({
+    required this.label,
+    required this.height,
+    this.value,
+    this.trailing,
+    this.onTap,
+    this.mutedValue = false,
+  });
+
+  final String label;
+  final double height;
+  final String? value;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final bool mutedValue;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pace;
+    final t = Theme.of(context).textTheme;
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        height: height,
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: c.divider, width: 1)),
+        ),
+        child: Row(
+          children: [
+            Text(
+              label,
+              style: t.bodySmall?.copyWith(
+                fontSize: 13,
+                color: c.muted,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child:
+                    trailing ??
+                    Text(
+                      value ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: t.bodyMedium?.copyWith(
+                        fontSize: 14,
+                        color: mutedValue ? c.mutedSoft : c.ink,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+              ),
+            ),
+            const SizedBox(width: 2),
+            Icon(Icons.chevron_right_rounded, size: 18, color: c.mutedSoft),
           ],
         ),
       ),
@@ -1214,11 +1439,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
 }
 
 class _KeypadRow extends StatelessWidget {
-  const _KeypadRow({
-    required this.keys,
-    required this.onKey,
-    this.height = 50,
-  });
+  const _KeypadRow({required this.keys, required this.onKey, this.height = 46});
 
   final List<String> keys;
   final ValueChanged<String> onKey;
@@ -1227,23 +1448,24 @@ class _KeypadRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pace;
+    final keySize = height <= 38 ? 21.0 : 23.0;
     return Row(
       children: keys.map((k) {
         return Expanded(
           child: InkWell(
             onTap: () => onKey(k),
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(16),
             child: SizedBox(
               height: height,
               child: Center(
                 child: k == 'back'
-                    ? Icon(Icons.backspace_outlined, size: 21, color: c.ink)
+                    ? Icon(Icons.backspace_outlined, size: 20, color: c.ink)
                     : Text(
                         k,
                         style: PaceTheme.tabular(
                           TextStyle(
                             fontFamily: PaceTheme.fontFamily,
-                            fontSize: 23,
+                            fontSize: keySize,
                             fontWeight: FontWeight.w500,
                             color: c.ink,
                           ),

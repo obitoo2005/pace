@@ -51,9 +51,10 @@ class _WrappedSheetState extends State<_WrappedSheet> {
           .whenComplete(image.dispose);
       if (bytes == null) return;
       final dir = await getTemporaryDirectory();
-      final slug = widget.stats.periodLabel
-          .toLowerCase()
-          .replaceAll(RegExp(r'[^a-z0-9]+'), '_');
+      final slug = widget.stats.periodLabel.toLowerCase().replaceAll(
+        RegExp(r'[^a-z0-9]+'),
+        '_',
+      );
       final file = File('${dir.path}/pace_$slug.png');
       await file.writeAsBytes(bytes.buffer.asUint8List());
       HapticFeedback.mediumImpact();
@@ -65,9 +66,8 @@ class _WrappedSheetState extends State<_WrappedSheet> {
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not export card: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not export card: $e')));
       }
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -114,13 +114,9 @@ class _WrappedSheetState extends State<_WrappedSheet> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(26),
                 decoration: BoxDecoration(
-                  color: c.isDark
-                      ? const Color(0xFF1A1F1C)
-                      : const Color(0xFFFAF9F7),
+                  color: c.surface,
                   borderRadius: BorderRadius.circular(28),
-                  border: Border.all(
-                    color: c.isDark ? c.border : const Color(0xFFEAE6DF),
-                  ),
+                  border: Border.all(color: c.border),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -131,7 +127,7 @@ class _WrappedSheetState extends State<_WrappedSheet> {
                           width: 10,
                           height: 10,
                           decoration: BoxDecoration(
-                            color: c.sage,
+                            color: c.ink,
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -163,7 +159,7 @@ class _WrappedSheetState extends State<_WrappedSheet> {
                       style: PaceTheme.tabular(
                         t.displayLarge!.copyWith(
                           fontSize: 38,
-                          color: underBudget ? c.sage : c.danger,
+                          color: underBudget ? c.ink : c.danger,
                         ),
                       ),
                     ),
@@ -210,17 +206,26 @@ class _WrappedSheetState extends State<_WrappedSheet> {
                     if (s.topCategories.isNotEmpty) ...[
                       const SizedBox(height: 18),
                       Row(
-                        children: s.topCategories.map((entry) {
+                        children: s.topCategories.asMap().entries.map((
+                          indexed,
+                        ) {
+                          final entry = indexed.value;
+                          final shade = [
+                            c.ink,
+                            c.muted,
+                            c.mutedSoft,
+                            c.ringTrack,
+                          ][indexed.key % 4];
                           final share = s.totalSpent > 0
                               ? (entry.value / s.totalSpent).clamp(0.08, 1.0)
                               : 0.25;
                           return Expanded(
                             flex: (share * 100).round(),
                             child: Container(
-                              height: 10,
+                              height: 8,
                               margin: const EdgeInsets.only(right: 4),
                               decoration: BoxDecoration(
-                                color: entry.key.swatch.accent(c.isDark),
+                                color: shade,
                                 borderRadius: BorderRadius.circular(999),
                               ),
                             ),
@@ -231,15 +236,24 @@ class _WrappedSheetState extends State<_WrappedSheet> {
                       Wrap(
                         spacing: 12,
                         runSpacing: 6,
-                        children: s.topCategories.map((entry) {
+                        children: s.topCategories.asMap().entries.map((
+                          indexed,
+                        ) {
+                          final entry = indexed.value;
+                          final shade = [
+                            c.ink,
+                            c.muted,
+                            c.mutedSoft,
+                            c.ringTrack,
+                          ][indexed.key % 4];
                           return Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Container(
-                                width: 8,
-                                height: 8,
+                                width: 7,
+                                height: 7,
                                 decoration: BoxDecoration(
-                                  color: entry.key.swatch.accent(c.isDark),
+                                  color: shade,
                                   shape: BoxShape.circle,
                                 ),
                               ),
@@ -264,9 +278,8 @@ class _WrappedSheetState extends State<_WrappedSheet> {
               height: 52,
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: c.isDark ? c.sage : c.ink,
-                  foregroundColor:
-                      c.isDark ? const Color(0xFF141715) : c.background,
+                  backgroundColor: c.ink,
+                  foregroundColor: c.isDark ? c.background : Colors.white,
                   shape: const StadiumBorder(),
                 ),
                 onPressed: _exporting ? null : _sharePng,
@@ -301,7 +314,7 @@ class _StatBox extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: c.isDark ? const Color(0xFF222825) : Colors.white,
+        color: c.surfaceSubtle,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
